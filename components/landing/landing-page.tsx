@@ -1,8 +1,14 @@
 import Image from "next/image";
-import { HeroSection } from "@/components/landing/hero-section";
+import { HeroSection, type HeroMediaContent } from "@/components/landing/hero-section";
 import { SiteHeader } from "@/components/landing/site-header";
 import { LeadForm } from "@/components/lead-form/lead-form";
 import { stitchContent, type MediaAsset } from "@/content/site";
+import { getPublicContentOverrides } from "@/lib/ops/public-content";
+
+type ManagedCoach = { id: string; name: string; role: string; biography: string; quote: string; note: string; media: MediaAsset; visible: boolean };
+type ManagedOffering = { id: string; name: string; description: string; badge: string; priceMinor: number | null; priceLabel: string; currency: string; priceNote: string; features: string[]; exclusions: string[]; featured: boolean; visible: boolean };
+type ManagedPhoto = { id: string; media: MediaAsset; caption: string; visible: boolean };
+type ManagedExperiencePhoto = { id: string; title: string; description: string; media: MediaAsset; visible: boolean };
 
 function Icon({ name, className = "" }: { name: string; className?: string }) {
   return <span className={`material-symbols-outlined ${className}`} aria-hidden="true">{name}</span>;
@@ -26,9 +32,39 @@ function MediaImage({ media, className = "" }: { media: MediaAsset; className?: 
   return <Image className={className} src={media.src} alt={media.alt} fill sizes="(max-width: 900px) 100vw, 50vw" />;
 }
 
-export function LandingPage() {
+export async function LandingPage() {
   const { benefits, experience, coaching, tour, memberships, community, faq, location, form, footer } = stitchContent;
   const leadsEnabled = process.env.LEADS_ENABLED === "true";
+  const managed = await getPublicContentOverrides();
+  const heroContent = managed.hero as HeroMediaContent | undefined;
+  const managedCoaches = (managed.coaches as { items?: ManagedCoach[] } | undefined)?.items;
+  const coachCards = managedCoaches
+    ? managedCoaches.filter((coach) => coach.visible).map(({ name, role, biography, quote, note, media }) => ({ name, role, biography, quote, note, label: role, media }))
+    : coaching.coaches;
+  const managedCommunity = (managed.community as { items?: ManagedPhoto[] } | undefined)?.items?.filter((photo) => photo.visible) ?? [];
+  const managedOfferings = (managed.offerings as { title: string; description: string; note: string; items: ManagedOffering[] } | undefined);
+  const displayedMemberships = managedOfferings ? {
+    ...memberships,
+    title: managedOfferings.title,
+    description: managedOfferings.description,
+    note: managedOfferings.note,
+    tiers: managedOfferings.items.filter((item) => item.visible).map((item) => ({
+      ...item,
+      price: item.priceMinor === null ? item.priceLabel || "Contact us" : new Intl.NumberFormat("en-PH", { style: "currency", currency: item.currency }).format(item.priceMinor / 100),
+    })),
+  } : memberships;
+  const managedSettings = managed.settings as { address: string; hours: string; phone: string; email: string; facebook: string; experienceTitle: string; experienceDescription: string; experiencePhotos: ManagedExperiencePhoto[]; faq: { id: string; question: string; answer: string }[] } | undefined;
+  const experienceCards = managedSettings ? managedSettings.experiencePhotos.filter((photo) => photo.visible).map((photo, index) => ({
+    ...(experience.cards[index] ?? { label: "Gym Experience", corner: "", chips: [] as string[] }),
+    title: photo.title, copy: photo.description, media: photo.media,
+  })) : experience.cards;
+  const displayLocation = managedSettings ? {
+    ...location, address: managedSettings.address, hours: managedSettings.hours, hoursRows: [] as [string, string][],
+    phone: managedSettings.phone, email: managedSettings.email, facebook: managedSettings.facebook,
+  } : location;
+  const faqItems = managedSettings?.faq ?? faq.items;
+  const mapEmbedUrl = managedSettings ? `https://maps.google.com/maps?q=${encodeURIComponent(displayLocation.address)}&t=&z=16&ie=UTF8&iwloc=&output=embed` : location.mapEmbedUrl;
+  const mapDirectionsUrl = managedSettings ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayLocation.address)}` : location.mapDirectionsUrl;
 
   return (
     <div className="site-frame">
@@ -36,7 +72,7 @@ export function LandingPage() {
       <SiteHeader />
 
       <main id="main-content" className="stitch-page">
-        <HeroSection />
+        <HeroSection content={heroContent} fallbackImages={managedCommunity.map((photo) => photo.media.src)} />
 
         <section className="stitch-section stitch-benefits" id="benefits" aria-labelledby="benefits-title">
           <div className="site-shell">
@@ -49,9 +85,9 @@ export function LandingPage() {
 
         <section className="stitch-section stitch-experience" id="experience-services" aria-labelledby="experience-title">
           <div className="site-shell">
-            <SectionHeader id="experience-title" eyebrow={experience.eyebrow} title={experience.title} description={experience.description} centered />
+            <SectionHeader id="experience-title" eyebrow={experience.eyebrow} title={managedSettings?.experienceTitle ?? experience.title} description={managedSettings?.experienceDescription ?? experience.description} centered />
             <div className="stitch-service-grid">
-              {experience.cards.map((card) => (
+              {experienceCards.map((card) => (
                 <article className="stitch-service-card" key={card.title}>
                   <div className="stitch-service-media">
                     <MediaImage media={card.media} />
@@ -83,7 +119,7 @@ export function LandingPage() {
               <span className="stitch-section-index">02 / 04</span>
             </div>
             <div className="stitch-coach-grid">
-              {coaching.coaches.map((coach) => (
+              {coachCards.map((coach) => (
                 <article className="stitch-coach-profile" key={coach.name}>
                   <div className="stitch-coach-photo">
                     <MediaImage media={coach.media} />
@@ -94,7 +130,8 @@ export function LandingPage() {
                       <span className="stitch-coach-role">{coach.role}</span>
                       <h3>{coach.name}</h3>
                     </div>
-                    <p>“{coach.quote}”</p>
+                    {"biography" in coach && coach.biography ? <p>{coach.biography}</p> : null}
+                    {coach.quote ? <p>“{coach.quote}”</p> : null}
                     <span className="stitch-coach-note"><Icon name="verified" />{coach.note}</span>
                   </div>
                 </article>
@@ -108,14 +145,15 @@ export function LandingPage() {
         </section>
 
         <section className="stitch-section stitch-memberships" id="memberships" aria-labelledby="memberships-title">
-          <div className="site-shell"><SectionHeader id="memberships-title" eyebrow={memberships.eyebrow} title={memberships.title} description={memberships.description} centered /><div className="stitch-membership-grid">{memberships.tiers.map((tier) => <article className={`stitch-membership-card${tier.featured ? " is-featured" : ""}`} key={tier.name}><span className="stitch-tier-badge">{tier.badge}</span><h3>{tier.name}</h3><p>{tier.description}</p><div className="stitch-tier-price"><strong>{tier.price}</strong>{tier.priceNote ? <span>{tier.priceNote}</span> : null}</div><ul>{tier.features.map((feature) => <li key={feature}><Icon name="check" />{feature}</li>)}{tier.exclusions.map((feature) => <li className="is-excluded" key={feature}><Icon name="remove" />{feature}</li>)}</ul><a className={`stitch-tier-button${tier.featured ? " is-primary" : ""}`} href="#register">Select Plan <ArrowForward /></a>{tier.featured ? <span className="stitch-community-favorite"><Icon name="star" />Community Favorite</span> : null}</article>)}</div><p className="stitch-membership-note"><Icon name="info" />{memberships.note}</p></div>
+          <div className="site-shell"><SectionHeader id="memberships-title" eyebrow={displayedMemberships.eyebrow} title={displayedMemberships.title} description={displayedMemberships.description} centered /><div className="stitch-membership-grid">{displayedMemberships.tiers.map((tier) => <article className={`stitch-membership-card${tier.featured ? " is-featured" : ""}`} key={tier.name}><span className="stitch-tier-badge">{tier.badge}</span><h3>{tier.name}</h3><p>{tier.description}</p><div className="stitch-tier-price"><strong>{tier.price}</strong>{tier.priceNote ? <span>{tier.priceNote}</span> : null}</div><ul>{tier.features.map((feature) => <li key={feature}><Icon name="check" />{feature}</li>)}{tier.exclusions.map((feature) => <li className="is-excluded" key={feature}><Icon name="remove" />{feature}</li>)}</ul><a className={`stitch-tier-button${tier.featured ? " is-primary" : ""}`} href="#register">Select Plan <ArrowForward /></a>{tier.featured ? <span className="stitch-community-favorite"><Icon name="star" />Community Favorite</span> : null}</article>)}</div><p className="stitch-membership-note"><Icon name="info" />{displayedMemberships.note}</p></div>
         </section>
 
         <section className="stitch-section stitch-community" aria-labelledby="community-title">
           <div className="site-shell"><SectionHeader id="community-title" eyebrow={community.eyebrow} title={community.title} /><div className="stitch-community-grid"><article className="stitch-feed-card"><div className="stitch-feed-image"><MediaImage media={community.feed.media} /><div className="stitch-feed-shade" aria-hidden="true" /></div><div className="stitch-feed-body"><div className="stitch-feed-meta"><b>{community.feed.label}</b><span>{community.feed.timestamp}</span></div><div className="stitch-feed-tags">{community.feed.tags.map((tag) => <span key={tag}>{tag}</span>)}</div><blockquote>“{community.feed.quote}”</blockquote><p>{community.feed.copy}</p><div className="stitch-feed-stats"><span><Icon name="favorite" />{community.feed.celebrations}</span><span><Icon name="chat_bubble" />{community.feed.comments}</span><b>#NoEgoJustHabits</b></div></div></article><div className="stitch-testimonial-list">{community.testimonials.map((testimonial) => <article className="stitch-testimonial" key={testimonial.name}><div className="stitch-testimonial-person"><Image src={testimonial.media.src} alt={testimonial.media.alt} width={96} height={96} /><div><b>{testimonial.name}</b><small>{testimonial.detail}</small></div></div><p>“{testimonial.quote}”</p><span className="stitch-testimonial-star"><Icon name="star" /></span></article>)}</div></div></div>
+          {managedCommunity.length ? <div className="site-shell stitch-owner-community-gallery">{managedCommunity.map((photo) => <figure key={photo.id}><div><Image src={photo.media.src} alt={photo.media.alt} fill sizes="(max-width: 640px) 50vw, 25vw" /></div>{photo.caption ? <figcaption>{photo.caption}</figcaption> : null}</figure>)}</div> : null}
         </section>
 
-        <section className="stitch-section stitch-faq" id="faq" aria-labelledby="faq-title"><div className="site-shell stitch-faq-grid"><SectionHeader id="faq-title" eyebrow={faq.eyebrow} title={faq.title} description={faq.description} /><div className="stitch-faq-list">{faq.items.map((item) => <details key={item.question}><summary>{item.question}<Icon name="expand_more" /></summary><p>{item.answer}</p></details>)}</div></div></section>
+        <section className="stitch-section stitch-faq" id="faq" aria-labelledby="faq-title"><div className="site-shell stitch-faq-grid"><SectionHeader id="faq-title" eyebrow={faq.eyebrow} title={faq.title} description={faq.description} /><div className="stitch-faq-list">{faqItems.map((item) => <details key={item.question}><summary>{item.question}<Icon name="expand_more" /></summary><p>{item.answer}</p></details>)}</div></div></section>
 
         <section className="stitch-section stitch-location" id="location-contact" aria-labelledby="location-title">
           <div className="site-shell">
@@ -124,14 +162,14 @@ export function LandingPage() {
               <div className="stitch-location-cards">
                 <article>
                   <div><Icon name="pin_drop" /><h3>{location.addressTitle}</h3></div>
-                  <strong>{location.address}</strong>
+                    <strong>{displayLocation.address}</strong>
                   <p>{location.addressCopy}</p>
                 </article>
                 <article>
                   <div><Icon name="schedule" /><h3>Operating Hours</h3></div>
-                  <strong>{location.hours}</strong>
+                    <strong>{displayLocation.hours}</strong>
                   <dl>
-                    {location.hoursRows.map(([label, value]) => (
+                    {displayLocation.hoursRows.map(([label, value]) => (
                       <div key={label}>
                         <dt>{label}</dt>
                         <dd>{value}</dd>
@@ -142,15 +180,15 @@ export function LandingPage() {
                 <article>
                   <div><Icon name="contact_phone" /><h3>Direct Contact</h3></div>
                   <div className="stitch-contact-links">
-                    <a href={`tel:${location.phone.replace(/\s+/g, "")}`} className="stitch-contact-link">
+                    <a href={`tel:${displayLocation.phone.replace(/\s+/g, "")}`} className="stitch-contact-link">
                       <Icon name="call" />
-                      <span>{location.phone}</span>
+                      <span>{displayLocation.phone}</span>
                     </a>
-                    <a href={`mailto:${location.email}`} className="stitch-contact-link">
+                    <a href={`mailto:${displayLocation.email}`} className="stitch-contact-link">
                       <Icon name="mail" />
-                      <span>{location.email}</span>
+                      <span>{displayLocation.email}</span>
                     </a>
-                    <a href={location.facebook} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
+                    <a href={displayLocation.facebook} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
                       <Icon name="link" />
                       <span>{location.facebookHandle}</span>
                     </a>
@@ -161,7 +199,7 @@ export function LandingPage() {
               <div className="stitch-map">
                 <iframe
                   title="Daily Habit Fitness Gym Google Maps Location"
-                  src={location.mapEmbedUrl}
+                  src={mapEmbedUrl}
                   width="100%"
                   height="100%"
                   style={{ border: 0 }}
@@ -175,10 +213,10 @@ export function LandingPage() {
                     <i aria-hidden="true" />
                     <div>
                       <b>{location.mapLabel}</b>
-                      <span>{location.mapSubLabel}</span>
+                      <span>{managedSettings ? displayLocation.address : location.mapSubLabel}</span>
                     </div>
                   </div>
-                  <a href={location.mapDirectionsUrl} target="_blank" rel="noopener noreferrer">
+                  <a href={mapDirectionsUrl} target="_blank" rel="noopener noreferrer">
                     {location.cta}
                   </a>
                 </div>

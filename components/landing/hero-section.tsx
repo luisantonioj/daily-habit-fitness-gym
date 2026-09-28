@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
-const COMMUNITY_IMAGES = [
+export const COMMUNITY_IMAGES = [
   "/community/758943992_122141134251037327_5010473453814190939_n.jpg",
   "/community/759188565_122141134365037327_1345578931517261496_n.jpg",
   "/community/759446277_122141132805037327_3385502209316736841_n.jpg",
@@ -44,34 +44,65 @@ const COMMUNITY_IMAGES = [
   "/community/813841679_122145603345037327_4417491096589110867_n.jpg",
 ];
 
-export function HeroSection() {
-  const [currentIndex, setCurrentIndex] = useState(0);
+export type HeroMediaContent = {
+  title: string;
+  description: string;
+  desktopVideo: { src: string; alt: string } | null;
+  mobileVideo: { src: string; alt: string } | null;
+  poster: { src: string; alt: string } | null;
+};
 
+function optimizedVideoSource(source: string, width: number) {
+  return source.replace("/video/upload/", `/video/upload/q_auto,vc_auto,c_limit,w_${width}/`);
+}
+
+export function HeroSection({ content, fallbackImages }: { content?: HeroMediaContent; fallbackImages?: string[] }) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [videoPaused, setVideoPaused] = useState(true);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const images = fallbackImages?.length ? fallbackImages : COMMUNITY_IMAGES;
   const goToPrevious = useCallback(() => {
-    setCurrentIndex((prev) => (prev - 1 + COMMUNITY_IMAGES.length) % COMMUNITY_IMAGES.length);
-  }, []);
+    setCurrentIndex((prev) => (prev - 1 + images.length) % images.length);
+  }, [images.length]);
 
   const goToNext = useCallback(() => {
-    setCurrentIndex((prev) => (prev + 1) % COMMUNITY_IMAGES.length);
-  }, []);
+    setCurrentIndex((prev) => (prev + 1) % images.length);
+  }, [images.length]);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % COMMUNITY_IMAGES.length);
+      setCurrentIndex((prev) => (prev + 1) % images.length);
     }, 5000);
 
     return () => clearInterval(timer);
-  }, [currentIndex]);
+  }, [currentIndex, images.length]);
 
-  const currentImage = COMMUNITY_IMAGES[currentIndex];
-  const nextImage = COMMUNITY_IMAGES[(currentIndex + 1) % COMMUNITY_IMAGES.length];
+  const currentImage = content?.poster?.src ?? images[currentIndex % images.length];
+  const nextImage = images[(currentIndex + 1) % images.length];
+  const hasVideo = Boolean(content?.desktopVideo || content?.mobileVideo);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      video.pause();
+      setVideoPaused(true);
+      return;
+    }
+    void video.play().then(() => setVideoPaused(false)).catch(() => setVideoPaused(true));
+  }, [hasVideo, content?.desktopVideo?.src, content?.mobileVideo?.src]);
 
   return (
     <section className="stitch-hero" id="top" aria-labelledby="hero-title">
       {/* Background carousel with centered community photo */}
       <div className="stitch-hero-carousel" aria-hidden="true">
         <div className="stitch-hero-image-wrap">
-          <Image
+          {hasVideo ? <video ref={videoRef} className="stitch-hero-image" poster={content?.poster?.src} muted loop playsInline aria-hidden="true" tabIndex={-1}>
+            {content?.mobileVideo ? <source src={optimizedVideoSource(content.mobileVideo.src, 768)} media="(max-width: 767px)" /> : null}
+            {content?.desktopVideo ? <source src={optimizedVideoSource(content.desktopVideo.src, 1920)} /> : content?.mobileVideo ? <source src={optimizedVideoSource(content.mobileVideo.src, 1920)} /> : null}
+          </video> : null}
+          {!hasVideo ? <Image
             key={currentImage}
             className="stitch-hero-image stitch-hero-fade"
             src={currentImage}
@@ -79,7 +110,7 @@ export function HeroSection() {
             fill
             sizes="100vw"
             priority
-          />
+          /> : null}
           {/* Preload next image quietly for seamless 5s rotation */}
           <div className="stitch-hero-preload" style={{ display: "none" }}>
             <Image src={nextImage} alt="" width={1} height={1} priority />
@@ -92,32 +123,28 @@ export function HeroSection() {
       </div>
 
       {/* Navigation Arrows */}
-      <button
-        type="button"
-        onClick={goToPrevious}
-        className="stitch-hero-arrow stitch-hero-arrow-prev"
-        aria-label="Previous community photo"
-      >
-        <span className="material-symbols-outlined" aria-hidden="true">chevron_left</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={goToNext}
-        className="stitch-hero-arrow stitch-hero-arrow-next"
-        aria-label="Next community photo"
-      >
-        <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
-      </button>
+      {!hasVideo ? <>
+        <button type="button" onClick={goToPrevious} className="stitch-hero-arrow stitch-hero-arrow-prev" aria-label="Previous community photo">
+          <span className="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+        </button>
+        <button type="button" onClick={goToNext} className="stitch-hero-arrow stitch-hero-arrow-next" aria-label="Next community photo">
+          <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+        </button>
+      </> : <button type="button" className="stitch-hero-video-toggle" onClick={() => {
+        const video = videoRef.current;
+        if (!video) return;
+        if (video.paused) { void video.play(); setVideoPaused(false); } else { video.pause(); setVideoPaused(true); }
+      }} aria-label={videoPaused ? "Play hero video" : "Pause hero video"}>
+        <span className="material-symbols-outlined" aria-hidden="true">{videoPaused ? "play_arrow" : "pause"}</span>
+        {videoPaused ? "Play video" : "Pause video"}
+      </button>}
 
       {/* Content Overlay */}
       <div className="site-shell stitch-hero-grid">
         <div className="stitch-hero-copy">
-          <h1 id="hero-title" className="stitch-hero-title">
-            Build the Habit That <span>Changes</span> Everything.
-          </h1>
+          <h1 id="hero-title" className="stitch-hero-title">{content?.title ?? <>Build the Habit That <span>Changes</span> Everything.</>}</h1>
           <p className="stitch-hero-description">
-            An approachable fitness community for beginners and everyday progress. No judgment—just consistent daily habits.
+            {content?.description ?? "An approachable fitness community for beginners and everyday progress. No judgment—just consistent daily habits."}
           </p>
           <div className="stitch-hero-actions">
             <a className="stitch-button stitch-button-primary" href="#experience-services">
