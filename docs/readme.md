@@ -80,6 +80,7 @@ Open `http://localhost:3000` in a browser. Use the test and build commands below
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary account name. |
 | `CLOUDINARY_API_KEY` | Server-side Cloudinary API key. |
 | `CLOUDINARY_API_SECRET` | Server-side Cloudinary secret; never expose it to the browser. |
+| `CLOUDINARY_NOTIFICATION_URL` | Optional public HTTPS URL for `/api/webhooks/cloudinary`; defaults to the configured site URL. |
 | `GOOGLE_SHEETS_URL` | Optional link to the owner's private inquiry spreadsheet. |
 
 Never commit `.env.local`, service-account JSON, private keys, or live lead data.

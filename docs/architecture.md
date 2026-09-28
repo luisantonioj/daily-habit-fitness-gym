@@ -71,7 +71,7 @@ Only the owner account configured by `OWNER_EMAIL` may access `/ops`. Public sig
 
 Google Sheets remains the authoritative inquiry store. `/ops` may read inquiry rows and update only staff-owned follow-up status and notes; it does not mirror personal inquiry data into Neon. Resolve updates by lead ID and preserve application-owned notification fields. Direct Sheet edits remain possible and are re-read before writes.
 
-Images and videos are uploaded directly to Cloudinary using a short-lived server-generated signature after owner authorization. The application stores only approved media references in Neon. Cloudinary API secrets never enter browser code. Serve optimized Cloudinary media directly; use authored text alternatives and preserve a local image fallback for the hero.
+Images and videos are uploaded directly to Cloudinary using a short-lived server-generated signature after owner authorization. Neon tracks each upload's public ID, dimensions, media type, size, duration, and processing status; content publishing accepts Cloudinary references only after the signed eager-processing callback marks them ready. The webhook checks Cloudinary's request signature and timestamp. Unreferenced assets are removed after a successful save, with failed removals marked for retry on later content saves. Cloudinary API secrets never enter browser code. Serve optimized Cloudinary media directly; use authored text alternatives and preserve a local image fallback for the hero.
 
 The logo is rendered from local assets only. `daily-habit-mark.png` is used for compact navigation and `daily-habit-logo.png` is used where the full brand lockup is appropriate. Sample photography remains remote by explicit decision and must be monitored for availability and rights.
 

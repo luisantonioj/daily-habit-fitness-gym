@@ -2117,7 +2117,6 @@ button, input, select, textarea { font: inherit; }
   .ops-topbar { min-height: 3.25rem; }
   .ops-topbar > a { min-height: 2.25rem; padding: 0.35rem 0.55rem; font-size: 0.65rem; }
   .ops-content { padding: 1rem; }
-  .ops-table { min-width: 48rem; }
   .stitch-owner-community-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -2133,6 +2132,19 @@ button, input, select, textarea { font: inherit; }
   .ops-item-actions { gap: 0.25rem; }
   .ops-toolbar > a, .ops-toolbar > button { flex: 1 1 auto; }
   .ops-toolbar select { flex: 1 1 auto; }
+  .ops-table-wrap { overflow: visible; }
+  .ops-table { display: block; min-width: 0; }
+  .ops-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .ops-table tbody { display: grid; gap: 0.65rem; }
+  .ops-table tr { display: block; padding: 0.45rem 0.65rem; border: 1px solid var(--stitch-border); border-radius: 0.5rem; background: var(--stitch-low); }
+  .ops-table td { display: flex; justify-content: space-between; gap: 0.8rem; padding: 0.45rem 0; border-bottom: 1px solid var(--stitch-border); text-align: right; overflow-wrap: anywhere; }
+  .ops-table td::before { color: var(--stitch-secondary); font-size: 0.62rem; font-weight: 700; text-align: left; text-transform: uppercase; }
+  .ops-table td:nth-child(1)::before { content: "Date"; }
+  .ops-table td:nth-child(2)::before { content: "Name"; }
+  .ops-table td:nth-child(3)::before { content: "Contact"; }
+  .ops-table td:nth-child(4)::before { content: "Goal"; }
+  .ops-table td:nth-child(5)::before { content: "Status"; }
+  .ops-table td:last-child { justify-content: flex-end; border: 0; }
   .ops-pagination { align-items: flex-start; flex-direction: column; }
   .ops-modal-actions { flex-direction: column-reverse; }
   .ops-modal-actions .ops-button { width: 100%; }

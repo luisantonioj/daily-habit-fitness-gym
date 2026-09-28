@@ -296,6 +296,7 @@ export const stitchContent = {
     phone: "0945 829 0028",
     email: "support@dailyhabitph.com",
     facebook: "https://www.facebook.com/dailyhabitfitnessgym",
+    instagram: "",
     facebookHandle: "@dailyhabitfitnessgym",
     mapLabel: "Daily Habit Fitness Gym",
     mapSubLabel: "Purok 1, Brgy. Ibabao, Cuenca, Batangas, 4222",

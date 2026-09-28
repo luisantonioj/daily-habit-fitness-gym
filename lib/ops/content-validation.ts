@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+const webLinkSchema = z.string().trim().refine((value) => {
+  if (!value) return true;
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}, "Use a valid HTTP or HTTPS link.");
 const mediaSchema = z.object({ src: z.string().trim().min(1).max(2048), alt: z.string().trim().max(300).default(""), publicId: z.string().max(300).optional(), resourceType: z.enum(["image", "video"]).optional(), width: z.number().int().positive().optional(), height: z.number().int().positive().optional(), duration: z.number().nonnegative().optional() });
 const imageMediaSchema = mediaSchema.refine((media) => media.resourceType !== "video", "Choose an image for this field.");
 const videoMediaSchema = mediaSchema.refine((media) => media.resourceType !== "image", "Choose a video for this field.");
@@ -22,5 +30,5 @@ export const contentPayloadSchemas = {
   coaches: z.object({ items: z.array(coachSchema).max(30) }),
   community: z.object({ items: z.array(communityPhotoSchema).max(100) }),
   offerings: z.object({ title: z.string().trim().min(1).max(140), description: z.string().trim().max(500), note: z.string().trim().max(500), items: z.array(offeringSchema).max(20) }),
-  settings: z.object({ address: z.string().trim().max(300), hours: z.string().trim().max(300), phone: z.string().trim().max(60), email: z.string().trim().email().or(z.literal("")), facebook: z.string().trim().url().or(z.literal("")), experienceTitle: z.string().trim().min(1).max(150), experienceDescription: z.string().trim().max(700), experiencePhotos: z.array(z.object({ id: z.string().min(1), title: z.string().trim().min(1).max(120), description: z.string().trim().max(500), media: imageMediaSchema, visible: z.boolean().default(true) })).max(12), faq: z.array(faqSchema).max(30) }),
+  settings: z.object({ address: z.string().trim().max(300), addressCopy: z.string().trim().max(500).default(""), hours: z.string().trim().max(300), phone: z.string().trim().max(60), email: z.string().trim().email().or(z.literal("")), facebook: webLinkSchema, instagram: webLinkSchema, mapDirectionsUrl: webLinkSchema, experienceTitle: z.string().trim().min(1).max(150), experienceDescription: z.string().trim().max(700), experiencePhotos: z.array(z.object({ id: z.string().min(1), title: z.string().trim().min(1).max(120), description: z.string().trim().max(500), media: imageMediaSchema, visible: z.boolean().default(true) })).max(12), faq: z.array(faqSchema).max(30) }),
 } as const;

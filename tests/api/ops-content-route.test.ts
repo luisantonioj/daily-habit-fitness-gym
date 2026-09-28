@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ requireOwner: vi.fn(), readDocument: vi.fn(), writeDocument: vi.fn(), cleanMediaRemovedBySave: vi.fn(), revalidatePath: vi.fn() }));
+const mocks = vi.hoisted(() => ({ requireOwner: vi.fn(), readDocument: vi.fn(), writeDocument: vi.fn(), contentUsesOnlyReadyMedia: vi.fn(), cleanMediaRemovedBySave: vi.fn(), revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth/owner", () => ({ requireOwner: mocks.requireOwner }));
 vi.mock("@/lib/ops/content", () => ({ CONTENT_COLLECTIONS: ["hero", "coaches", "community", "offerings", "settings"], readDocument: mocks.readDocument, writeDocument: mocks.writeDocument }));
 vi.mock("@/lib/ops/media-cleanup", () => ({ cleanMediaRemovedBySave: mocks.cleanMediaRemovedBySave }));
+vi.mock("@/lib/ops/media-assets", () => ({ contentUsesOnlyReadyMedia: mocks.contentUsesOnlyReadyMedia }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import { GET, PUT } from "@/app/api/ops/content/[collection]/route";
@@ -17,6 +18,7 @@ describe("owner-managed website content route", () => {
     mocks.requireOwner.mockResolvedValue({ email: "owner@example.com" });
     mocks.readDocument.mockResolvedValue(null);
     mocks.writeDocument.mockResolvedValue({ ok: true, revision: 1 });
+    mocks.contentUsesOnlyReadyMedia.mockResolvedValue(true);
     mocks.cleanMediaRemovedBySave.mockResolvedValue(undefined);
   });
 

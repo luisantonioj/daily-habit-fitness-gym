@@ -53,18 +53,18 @@ export async function LandingPage() {
       price: item.priceMinor === null ? item.priceLabel || "Contact us" : new Intl.NumberFormat("en-PH", { style: "currency", currency: item.currency }).format(item.priceMinor / 100),
     })),
   } : memberships;
-  const managedSettings = managed.settings as { address: string; hours: string; phone: string; email: string; facebook: string; experienceTitle: string; experienceDescription: string; experiencePhotos: ManagedExperiencePhoto[]; faq: { id: string; question: string; answer: string }[] } | undefined;
+  const managedSettings = managed.settings as { address: string; addressCopy?: string; hours: string; phone: string; email: string; facebook: string; instagram?: string; mapDirectionsUrl?: string; experienceTitle: string; experienceDescription: string; experiencePhotos: ManagedExperiencePhoto[]; faq: { id: string; question: string; answer: string }[] } | undefined;
   const experienceCards = managedSettings ? managedSettings.experiencePhotos.filter((photo) => photo.visible).map((photo, index) => ({
     ...(experience.cards[index] ?? { label: "Gym Experience", corner: "", chips: [] as string[] }),
     title: photo.title, copy: photo.description, media: photo.media,
   })) : experience.cards;
   const displayLocation = managedSettings ? {
-    ...location, address: managedSettings.address, hours: managedSettings.hours, hoursRows: [] as [string, string][],
-    phone: managedSettings.phone, email: managedSettings.email, facebook: managedSettings.facebook,
+    ...location, address: managedSettings.address, addressCopy: managedSettings.addressCopy || location.addressCopy, hours: managedSettings.hours, hoursRows: [] as [string, string][],
+    phone: managedSettings.phone, email: managedSettings.email, facebook: managedSettings.facebook, instagram: managedSettings.instagram || "",
   } : location;
   const faqItems = managedSettings?.faq ?? faq.items;
   const mapEmbedUrl = managedSettings ? `https://maps.google.com/maps?q=${encodeURIComponent(displayLocation.address)}&t=&z=16&ie=UTF8&iwloc=&output=embed` : location.mapEmbedUrl;
-  const mapDirectionsUrl = managedSettings ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayLocation.address)}` : location.mapDirectionsUrl;
+  const mapDirectionsUrl = managedSettings?.mapDirectionsUrl || (managedSettings ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayLocation.address)}` : location.mapDirectionsUrl);
 
   return (
     <div className="site-frame">
@@ -163,7 +163,7 @@ export async function LandingPage() {
                 <article>
                   <div><Icon name="pin_drop" /><h3>{location.addressTitle}</h3></div>
                     <strong>{displayLocation.address}</strong>
-                  <p>{location.addressCopy}</p>
+                  <p>{displayLocation.addressCopy}</p>
                 </article>
                 <article>
                   <div><Icon name="schedule" /><h3>Operating Hours</h3></div>
@@ -188,10 +188,11 @@ export async function LandingPage() {
                       <Icon name="mail" />
                       <span>{displayLocation.email}</span>
                     </a>
-                    <a href={displayLocation.facebook} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
+                    {displayLocation.facebook ? <a href={displayLocation.facebook} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
                       <Icon name="link" />
-                      <span>{location.facebookHandle}</span>
-                    </a>
+                      <span>Facebook page</span>
+                    </a> : null}
+                    {displayLocation.instagram ? <a href={displayLocation.instagram} target="_blank" rel="noopener noreferrer" className="stitch-contact-link"><Icon name="photo_camera" /><span>Instagram page</span></a> : null}
                   </div>
                   <p>{location.contactCopy}</p>
                 </article>

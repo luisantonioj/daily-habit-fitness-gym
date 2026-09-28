@@ -1,4 +1,4 @@
-import { bigint, boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, integer, jsonb, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Flexible typed content records keep owner-edited public content out of the auth tables. */
 export const contentEntries = pgTable("content_entries", {
@@ -11,6 +11,20 @@ export const contentEntries = pgTable("content_entries", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("content_entries_collection_order_idx").on(table.collection, table.sortOrder)]);
+
+export const mediaAssets = pgTable("media_assets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  publicId: text("public_id").notNull().unique(),
+  resourceType: text("resource_type").notNull(),
+  secureUrl: text("secure_url"),
+  bytes: integer("bytes"),
+  width: integer("width"),
+  height: integer("height"),
+  duration: real("duration"),
+  status: text("status").notNull().default("uploading"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),

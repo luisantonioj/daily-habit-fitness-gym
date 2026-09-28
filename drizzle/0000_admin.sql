@@ -57,3 +57,16 @@ CREATE TABLE IF NOT EXISTS "content_entries" (
   "updated_at" timestamptz DEFAULT now() NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "content_entries_collection_order_idx" ON "content_entries" ("collection", "sort_order");
+CREATE TABLE IF NOT EXISTS "media_assets" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "public_id" text NOT NULL UNIQUE,
+  "resource_type" text NOT NULL,
+  "secure_url" text,
+  "bytes" integer,
+  "width" integer,
+  "height" integer,
+  "duration" real,
+  "status" text DEFAULT 'uploading' NOT NULL,
+  "created_at" timestamptz DEFAULT now() NOT NULL,
+  "updated_at" timestamptz DEFAULT now() NOT NULL
+);

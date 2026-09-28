@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth/owner";
 import { CONTENT_COLLECTIONS, readDocument, writeDocument, type ContentCollection } from "@/lib/ops/content";
 import { contentPayloadSchemas } from "@/lib/ops/content-validation";
+import { contentUsesOnlyReadyMedia } from "@/lib/ops/media-assets";
 import { cleanMediaRemovedBySave } from "@/lib/ops/media-cleanup";
 
 type Context = { params: Promise<{ collection: string }> };
@@ -42,6 +43,7 @@ export async function PUT(request: NextRequest, context: Context) {
     }
     const parsed = contentPayloadSchemas[collection].safeParse(body.payload);
     if (!parsed.success) return NextResponse.json({ error: "Please check the content fields." }, { status: 400 });
+    if (!(await contentUsesOnlyReadyMedia(parsed.data))) return NextResponse.json({ error: "Wait for each uploaded file to finish processing before saving." }, { status: 400 });
     if (typeof body.revision !== "number" || !Number.isInteger(body.revision) || body.revision < 0) {
       return NextResponse.json({ error: "Reload this section before saving changes." }, { status: 400 });
     }
