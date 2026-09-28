@@ -13,8 +13,9 @@ The first release includes:
 - Server-side persistence to a dedicated Google Sheet.
 - An on-site success state and an automated confirmation email to the lead.
 - A daily email digest for the coach.
+- A private `/ops` owner workspace for public website content and the existing inquiry Sheet.
 
-The first release does not include payments, completed membership enrollment, accounts, an admin dashboard, a CMS, or medical/health intake.
+The owner workspace does not include member accounts, payments, attendance, analytics, or medical/health intake.
 
 ## Technology stack
 
@@ -23,6 +24,9 @@ The first release does not include payments, completed membership enrollment, ac
 - Tailwind CSS plus project CSS variables for responsive styling, Stitch-inspired layout tokens, and dark/light themes.
 - Zod for shared request validation.
 - Google Sheets API for the `Leads` worksheet.
+- Neon Postgres with Drizzle ORM for editable site content and owner authentication records.
+- Better Auth for the provisioned owner's email/password login.
+- Cloudinary for signed photo and video uploads with optimized delivery.
 - Resend for transactional emails.
 - Vercel for hosting and the daily cron trigger.
 - Vitest and React Testing Library for unit and component tests.
@@ -38,12 +42,15 @@ The Next.js server layer uses App Router Route Handlers under `app/api`. Keep Go
 - A service account that has access to the dedicated Google Sheet.
 - A Resend account and verified sending domain for production email.
 - A Vercel project for production deployment.
+- A Neon database and Cloudinary account for owner content management.
 
 ## Local setup
 
 ```bash
 npm install
 Copy-Item .env.example .env.local
+npm run db:migrate
+npm run ops:seed
 npm run dev
 ```
 
@@ -64,8 +71,20 @@ Open `http://localhost:3000` in a browser. Use the test and build commands below
 | `LEADS_ENABLED` | Server-side gate for lead capture; use `false` for UI-only Preview deployments and `true` only after storage and notification services are ready. |
 | `NEXT_PUBLIC_SITE_URL` | Canonical public site URL for email links and metadata. |
 | `LEADS_TIME_ZONE` | Display timezone; default is `Asia/Manila`. |
+| `DATABASE_URL` | Neon Postgres connection URL for content and Better Auth. |
+| `BETTER_AUTH_SECRET` | Random application secret used to sign owner sessions. |
+| `OWNER_EMAIL` | The only email allowed to use `/ops`. |
+| `OWNER_PROVISION_PASSWORD` | One-time password used only with `npm run ops:create-owner`. |
+| `OWNER_PROVISIONING` | Internal one-time gate set by the provisioning script; do not add to a deployed app. |
+| `ADMIN_CONTENT_ENABLED` | Use `false` until migration and seed are complete; then set `true` to publish Neon content. |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary account name. |
+| `CLOUDINARY_API_KEY` | Server-side Cloudinary API key. |
+| `CLOUDINARY_API_SECRET` | Server-side Cloudinary secret; never expose it to the browser. |
+| `GOOGLE_SHEETS_URL` | Optional link to the owner's private inquiry spreadsheet. |
 
 Never commit `.env.local`, service-account JSON, private keys, or live lead data.
+
+Provision the owner once after the database migration: set `OWNER_EMAIL` and a strong `OWNER_PROVISION_PASSWORD`, run `npm run ops:create-owner`, then remove the one-time password from the environment. Add `DATABASE_URL`, `BETTER_AUTH_SECRET`, `OWNER_EMAIL`, and Cloudinary credentials to the private deployment environment. See `docs/runbook.md` and `docs/ops-owner-guide.md` for deployment and owner steps.
 
 ## Google Sheet setup
 
@@ -90,12 +109,14 @@ For a UI-only Preview, set `LEADS_ENABLED=false`. The form remains visible for r
 ## Project structure
 
 ```text
-app/                    Next.js routes, layout, page, and API handlers
+app/                    Next.js routes, layout, page, admin, and API handlers
 components/landing/     Landing sections and responsive site header
+components/ops/         Private owner operations screens
 components/theme/       Persisted dark/light theme toggle
 components/lead-form/   Lead form and submission states
 content/                Typed Stitch sample content and remote media metadata
-lib/                    Validation, Google Sheets, email, and shared utilities
+lib/                    Validation, Neon, auth, content, Sheets, email, and shared utilities
+drizzle/                Versioned Neon/Postgres migrations
 public/brand/           Supplied Daily Habit logo lockup and mark
 public/media/           Approved coach-provided photos and videos
 tests/                  Unit, integration, accessibility, and browser tests

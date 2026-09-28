@@ -76,10 +76,23 @@ Approval must be recorded before public launch. A sample value can be replaced w
 5. Add the sender address, API key, and coach recipient to the deployment environment.
 6. Confirm confirmation emails and coach digest emails arrive before launch.
 
+## Owner operations provisioning
+
+1. Create a Neon project and put its connection URL in a protected local environment.
+2. Configure `BETTER_AUTH_SECRET` with a long, random value and set `OWNER_EMAIL` to the head coach's email.
+3. Run `npm run db:migrate`, then `npm run ops:seed` to copy the current rendered content and local community photos into Neon. The seed is safe to rerun and will not overwrite an existing section.
+4. Set a strong one-time `OWNER_PROVISION_PASSWORD` and run `npm run ops:create-owner`. Remove the password from the environment when the command completes.
+5. Create a Cloudinary account and configure its cloud name, API key, and API secret as server-only values. Match the app's limits: 10 MB per image and 100 MB/60 seconds per video.
+6. Configure `GOOGLE_SHEETS_URL` for the **Open Google Sheets** shortcut. The Sheet remains private and remains the inquiry system of record.
+7. Verify `/ops/login`, password recovery, every seeded section, uploads, and inquiry updates using test provider accounts and a test Sheet. Set `ADMIN_CONTENT_ENABLED=true` only after verifying the seeded public content in a preview deployment.
+8. Use `docs/ops-owner-guide.md` to introduce the owner to the workspace.
+
+The provisioning command enables sign-up only in its own process. Do not set `OWNER_PROVISIONING` on a running app or in production. Changing `OWNER_EMAIL` does not migrate an account automatically; coordinate an owner change with the developer.
+
 ## Vercel deployment
 
-1. Import the repository and select the `codex/daily-habit-landing-page` branch or the approved release branch.
-2. Configure all variables listed in `docs/readme.md` for the correct environment.
+1. Import the repository and select the approved release branch. The admin feature is developed on `feat/admin`.
+2. Configure lead, database, authentication, and media variables listed in `docs/readme.md` for the correct environment.
 3. Deploy the application and verify the production URL.
 4. Confirm `vercel.json` registers `/api/cron/leads-digest` with the daily UTC schedule.
 5. Confirm the cron request is protected by `CRON_SECRET`.
