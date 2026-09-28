@@ -2,7 +2,7 @@
 
 ## Overview
 
-The application is a single Next.js App Router project deployed on Vercel. The landing page is rendered by Next.js and the small backend is implemented with server-side Route Handlers. Google Sheets is the only v1 data store. Resend handles transactional email.
+The application is a single Next.js App Router project deployed on Vercel. The landing page is rendered by Next.js and the small backend is implemented with server-side Route Handlers. Google Sheets remains the inquiry system of record. The private owner workspace uses Neon Postgres for editable site content and Better Auth account/session data, Cloudinary for uploaded media, and Resend for transactional and password-recovery email.
 
 ```text
 Visitor browser
@@ -23,6 +23,11 @@ Vercel Cron --> GET /api/cron/leads-digest
                     +--> read unsent digest rows
                     +--> Resend coach digest
                     +--> mark digest status in Google Sheet
+
+Owner browser --> /ops (Better Auth session, provisioned owner only)
+                    |--> Neon: editable website content
+                    |--> Cloudinary: signed photo/video upload and optimized delivery
+                    +--> Google Sheets: inquiry list and staff follow-up fields
 ```
 
 ## Application structure
@@ -34,6 +39,9 @@ app/
   api/
     leads/route.ts       Public lead submission endpoint
     cron/leads-digest/route.ts  Protected daily digest endpoint
+    auth/[...all]/route.ts     Better Auth endpoints
+    ops/                        Owner-protected content, media, and inquiry endpoints
+  ops/                          Owner operations dashboard
 components/
   landing/               Page sections and reusable content blocks
   lead-form/             Form, fields, validation messages, status UI
@@ -43,6 +51,9 @@ content/
 lib/
   validation/            Zod schemas and normalized input
   sheets/                Google Sheets client and row operations
+  db/                    Neon client and Drizzle schema/migrations
+  auth/                  Better Auth setup and owner authorization
+  ops/                   Validated content, media, and inquiry services
   email/                 Resend client and email templates
   time/                  Timezone and display helpers
 public/brand/             Supplied Daily Habit logo lockup and mark
@@ -54,7 +65,13 @@ The landing page remains a single route. Theme state is a client-side presentati
 
 Lead capture is controlled by the server-only `LEADS_ENABLED` environment variable. When it is not exactly `true`, the page shows the form as a non-submitting preview, and `POST /api/leads` returns a generic `503` before parsing or calling any provider. This is the required safe default for UI-only Preview deployments. When enabled, the existing validation, Google Sheets, Resend, and status-update flow is unchanged.
 
-The frontend content model is the temporary source of truth for the Stitch adaptation. It contains the sample's exact text, metric values, names, membership content, testimonial content, visit details, and remote media metadata. Media uses remote URLs from `lh3.googleusercontent.com`; Next image configuration must allow only that host. Replacing sample content later should require changing `content/site.ts`, not page layout or API code.
+The frontend content model in `content/site.ts` is the initial seed source for the Stitch adaptation. Set `ADMIN_CONTENT_ENABLED=true` only after the current content has been seeded into Neon and verified. The public page reads database-managed hero, coach, community, offering, and practical setting content through a server-only content service while preserving the current static default when the feature flag is disabled. A database error when enabled must be visible and logged safely; it must not silently publish stale rates.
+
+Only the owner account configured by `OWNER_EMAIL` may access `/ops`. Public signup is disabled. Private APIs check the current server-verified Better Auth session and owner email independently of page redirects. `OWNER_PROVISIONING=true` is used only during the one-time developer provisioning command and must not be configured on the deployed application.
+
+Google Sheets remains the authoritative inquiry store. `/ops` may read inquiry rows and update only staff-owned follow-up status and notes; it does not mirror personal inquiry data into Neon. Resolve updates by lead ID and preserve application-owned notification fields. Direct Sheet edits remain possible and are re-read before writes.
+
+Images and videos are uploaded directly to Cloudinary using a short-lived server-generated signature after owner authorization. The application stores only approved media references in Neon. Cloudinary API secrets never enter browser code. Serve optimized Cloudinary media directly; use authored text alternatives and preserve a local image fallback for the hero.
 
 The logo is rendered from local assets only. `daily-habit-mark.png` is used for compact navigation and `daily-habit-logo.png` is used where the full brand lockup is appropriate. Sample photography remains remote by explicit decision and must be monitored for availability and rights.
 
@@ -174,9 +191,17 @@ CRON_SECRET
 LEADS_ENABLED=false
 NEXT_PUBLIC_SITE_URL
 LEADS_TIME_ZONE=Asia/Manila
+DATABASE_URL=
+BETTER_AUTH_SECRET=
+OWNER_EMAIL=
+ADMIN_CONTENT_ENABLED=false
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+GOOGLE_SHEETS_URL=
 ```
 
-Only `NEXT_PUBLIC_SITE_URL` is safe for browser exposure. All other values are server-only.
+Only `NEXT_PUBLIC_SITE_URL` is safe for browser exposure. All other values are server-only. Cloudinary upload signatures are short-lived and folder-scoped; media size and duration are checked after upload.
 
 ## Security and reliability
 

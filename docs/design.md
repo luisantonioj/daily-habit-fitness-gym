@@ -86,6 +86,12 @@ Approved local brand assets are stored at `public/brand/daily-habit-logo.png` fo
 - `VisitSection`: practical visit details and directions CTA.
 - `LeadForm`: labeled fields, inline errors, loading state, success state, and retryable failure state.
 - `SiteFooter`: policy and contact links.
+- `OpsLayout`: compact owner navigation and restrained use of the existing dark/light tokens.
+- `OpsEditor`: visible field labels, saved/error feedback, compact previews, and destructive-action confirmation.
+
+## Owner operations
+
+The private `/ops` area uses the same theme variables, typefaces, focus rings, and accent colors as the public site. Prefer dense, direct forms and readable tables over hero artwork or marketing-sized type. On small screens, navigation collapses to a compact menu and inquiry rows become stacked cards. Always show save progress and errors beside the relevant action. The owner can preview media and save changes immediately; do not add an unpublished draft workflow.
 
 ## Responsive behavior
 
