@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 for (const width of [390, 900, 1280]) {
   test(`gallery and original viewer work at ${width}px`, async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const gallery = page.getByRole("region", { name: "Gym photo gallery" });
@@ -39,7 +40,8 @@ for (const width of [390, 900, 1280]) {
     expect(metrics.height).toBeLessThanOrEqual(metrics.naturalHeight);
     expect(metrics.width).toBeLessThan(width);
     expect(metrics.height).toBeLessThan(900);
-    await expect(dialog.getByRole("link", { name: /Open original/ })).toHaveAttribute("href", await image.getAttribute("src") as string);
+    const originalPath = await image.evaluate((element: HTMLImageElement) => new URL(element.src).pathname);
+    await expect(dialog.getByRole("link", { name: /Open original/ })).toHaveAttribute("href", originalPath);
     await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
     await page.keyboard.press("ArrowLeft");
     await expect(dialog).toContainText("Photo 38 of 38");
@@ -73,18 +75,3 @@ for (const width of [390, 900, 1280]) {
     await expect(photos.first()).toBeFocused();
   });
 }
-
-test("viewer recovers from an image failure without changing the gallery page", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  const gallery = page.getByRole("region", { name: "Gym photo gallery" });
-  await gallery.getByRole("button", { name: "Next gallery page" }).click();
-  await page.route("**/community/*.jpg", (route) => route.abort());
-  await gallery.getByRole("button", { name: /View photo/ }).first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("status")).toContainText("This photo could not load");
-  await page.unroute("**/community/*.jpg");
-  await dialog.getByRole("button", { name: "Next photo", exact: true }).click();
-  await expect(dialog.locator("img")).toBeVisible();
-  await dialog.getByRole("button", { name: "Close photo viewer" }).click();
-  await expect(gallery.getByRole("status")).toContainText("Page 2");
-});

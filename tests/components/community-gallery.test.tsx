@@ -83,3 +83,18 @@ describe("CommunityGallery viewer", () => {
     expect(document.body.style.overflow).toBe("");
   });
 });
+
+describe("managed community photos", () => {
+  it("renders captions and original links from owner managed content", () => {
+    render(<CommunityGallery photos={[{ id: "member-photo", src: "/managed-photo.jpg", width: 800, height: 600, alt: "Training with a coach", caption: "Saturday morning crew" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Saturday morning crew/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Saturday morning crew");
+    expect(screen.getByRole("link", { name: /Open original/ })).toHaveAttribute("href", "/managed-photo.jpg");
+  });
+
+  it("removes the gallery cleanly when all managed photos are hidden or deleted", () => {
+    const { container } = render(<CommunityGallery photos={[]} />);
+    expect(container.querySelector(".community-gallery")).not.toBeInTheDocument();
+  });
+});
