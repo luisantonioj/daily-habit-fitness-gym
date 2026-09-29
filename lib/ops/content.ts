@@ -2,11 +2,11 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { contentEntries } from "@/lib/db/schema";
-import { CONTENT_SCHEMA_VERSION, type ContentCollection, type ContentPayload } from "@/lib/ops/content-validation";
+import { CONTENT_COLLECTIONS, CONTENT_SCHEMA_VERSION, type ContentCollection, type ContentPayload } from "@/lib/ops/content-validation";
 
 export type { ContentCollection } from "@/lib/ops/content-validation";
 
-export const CONTENT_COLLECTIONS = ["hero", "coaches", "community", "offerings", "settings"] as const satisfies readonly ContentCollection[];
+export { CONTENT_COLLECTIONS } from "@/lib/ops/content-validation";
 export function isContentCollection(value: string): value is ContentCollection {
   return (CONTENT_COLLECTIONS as readonly string[]).includes(value);
 }

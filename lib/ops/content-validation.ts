@@ -35,6 +35,7 @@ export const contentPayloadSchemas = {
   settings: z.object({ address: z.string().trim().max(300), addressCopy: z.string().trim().max(500).default(""), hours: z.string().trim().max(300), phone: z.string().trim().max(60), email: z.string().trim().email().or(z.literal("")), facebook: webLinkSchema, instagram: webLinkSchema, mapDirectionsUrl: webLinkSchema, experienceTitle: z.string().trim().min(1).max(150), experienceDescription: z.string().trim().max(700), experiencePhotos: z.array(z.object({ id: z.string().min(1), title: z.string().trim().min(1).max(120), description: z.string().trim().max(500), media: imageMediaSchema, visible: z.boolean().default(true) })).max(12), faq: z.array(faqSchema).max(30), landmarks: z.array(z.string().trim().min(1).max(160)).max(20).default([]) }),
 } as const;
 
-export type ContentCollection = keyof typeof contentPayloadSchemas;
+export const CONTENT_COLLECTIONS = ["hero", "coaches", "community", "offerings", "settings"] as const;
+export type ContentCollection = (typeof CONTENT_COLLECTIONS)[number];
 export type ContentPayload<K extends ContentCollection> = z.infer<(typeof contentPayloadSchemas)[K]>;
 export type AnyContentPayload = { [K in ContentCollection]: ContentPayload<K> }[ContentCollection];

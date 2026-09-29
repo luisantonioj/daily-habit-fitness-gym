@@ -7,7 +7,9 @@ import { CoachAvatar } from "@/components/landing/coach-avatar";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { stitchContent } from "@/content/site";
 
-export function SiteHeader() {
+type OnDutyCoach = { name: string; media: { src: string; alt: string } } | null;
+
+export function SiteHeader({ coachOnDuty = stitchContent.header.coachOnDuty }: { coachOnDuty?: OnDutyCoach }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [activeHref, setActiveHref] = useState<string>(stitchContent.header.nav[0][1]);
@@ -65,8 +67,6 @@ export function SiteHeader() {
     };
   }, []);
 
-  const { coachOnDuty } = stitchContent.header;
-
   return (
     <header
       className={`site-header stitch-header${isVisible ? " is-visible" : ""}`}
@@ -93,15 +93,10 @@ export function SiteHeader() {
         </nav>
 
         <div className="stitch-header-actions">
-          <div className="coach-status" title={`Coach on duty: ${coachOnDuty.name}`}>
+          {coachOnDuty ? <div className="coach-status" title={`Coach on duty: ${coachOnDuty.name}`}>
             <CoachAvatar src={coachOnDuty.media.src} alt={coachOnDuty.media.alt} width={64} height={64} />
-            <span>
-              <b>
-                <i aria-hidden="true" />
-                {coachOnDuty.name} • On Duty
-              </b>
-            </span>
-          </div>
+            <span><b><i aria-hidden="true" />{coachOnDuty.name} • On Duty</b></span>
+          </div> : null}
           <ThemeToggle />
           <button className="stitch-menu-toggle" type="button" aria-expanded={isOpen} aria-controls="primary-navigation" onClick={() => setIsOpen((open) => !open)}>
             <span className="sr-only">{isOpen ? "Close" : "Open"} navigation</span>

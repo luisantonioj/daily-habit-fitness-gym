@@ -2,19 +2,20 @@
 
 import Image from "next/image";
 import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { CONTENT_COLLECTIONS, contentPayloadSchemas, type ContentCollection, type ContentPayload } from "@/lib/ops/content-validation";
 
-type Collection = "hero" | "coaches" | "community" | "offerings" | "settings";
+type Collection = ContentCollection;
 type Media = { src: string; alt: string; publicId?: string; resourceType?: "image" | "video"; width?: number; height?: number; duration?: number };
-type HeroData = { title: string; description: string; desktopVideo: Media | null; mobileVideo: Media | null; poster: Media | null };
-type Coach = { id: string; name: string; role: string; biography: string; specialties: string; quote: string; note: string; media: Media; visible: boolean };
-type CommunityPhoto = { id: string; media: Media; caption: string; visible: boolean };
-type Offering = { id: string; name: string; description: string; badge: string; priceMinor: number | null; priceLabel: string; currency: string; priceNote: string; features: string[]; exclusions: string[]; featured: boolean; visible: boolean };
-type Faq = { id: string; question: string; answer: string };
-type ExperiencePhoto = { id: string; title: string; description: string; media: Media; visible: boolean };
-type SettingsData = { address: string; addressCopy: string; hours: string; phone: string; email: string; facebook: string; instagram: string; mapDirectionsUrl: string; experienceTitle: string; experienceDescription: string; experiencePhotos: ExperiencePhoto[]; faq: Faq[] };
-type Payloads = { hero: HeroData; coaches: { items: Coach[] }; community: { items: CommunityPhoto[] }; offerings: { title: string; description: string; note: string; items: Offering[] }; settings: SettingsData };
+type HeroData = ContentPayload<"hero">;
+type Coach = ContentPayload<"coaches">["items"][number];
+type CommunityPhoto = ContentPayload<"community">["items"][number];
+type Offering = ContentPayload<"offerings">["items"][number];
+type ExperiencePhoto = ContentPayload<"settings">["experiencePhotos"][number];
+type SettingsData = ContentPayload<"settings">;
+type Payloads = { [K in Collection]: ContentPayload<K> };
 type Doc<K extends Collection> = { payload: Payloads[K]; revision: number };
-type Documents = { [K in Collection]: Doc<K> };
+type Documents = Partial<{ [K in Collection]: Doc<K> }>;
+type ContentReadiness = { missing: Collection[]; invalid: Collection[]; publishingEnabled: boolean };
 type Lead = { leadId: string; submittedAt: string; rowNumber: number; name: string; email: string; phone: string; preferredContactMethod: string; fitnessGoal: string; message: string; staffStatus: string; staffNotes: string };
 type Section = Collection | "inquiries" | "overview";
 
@@ -27,27 +28,41 @@ const navigation: { id: Section; label: string; icon: string }[] = [
 
 function Icon({ children }: { children: string }) { return <span className="material-symbols-outlined" aria-hidden="true">{children}</span>; }
 function makeId() { return globalThis.crypto.randomUUID(); }
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null; }
+function isCollection(value: Section): value is Collection { return CONTENT_COLLECTIONS.some((collection) => collection === value); }
 
 function useOpsDocs() {
   const [documents, setDocuments] = useState<Documents | null>(null);
+  const [readiness, setReadiness] = useState<ContentReadiness | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const reload = useCallback(async () => {
     setLoading(true); setLoadError("");
     try {
       const response = await fetch("/api/ops/content", { cache: "no-store" });
-      const body = await response.json() as { documents?: { collection: Collection; payload: unknown; revision: number }[]; error?: string };
-      if (!response.ok) throw new Error(body.error ?? "Content could not be loaded.");
-      const byCollection = new Map(body.documents?.map((document) => [document.collection, document]));
-      const contentSections: Collection[] = ["hero", "coaches", "community", "offerings", "settings"];
-      const missing = contentSections.filter((item) => !byCollection.has(item));
-      if (missing.length) throw new Error("Initial content is missing. Run the operations migration and seed command, then reload.");
-      setDocuments(Object.fromEntries([...byCollection].map(([key, value]) => [key, { payload: value.payload, revision: value.revision }])) as Documents);
-    } catch (error) { setLoadError(error instanceof Error ? error.message : "Content could not be loaded."); }
+      const body: unknown = await response.json();
+      if (!response.ok) throw new Error(isRecord(body) && typeof body.error === "string" ? body.error : "Content could not be loaded.");
+      if (!isRecord(body)) throw new Error("Content response could not be read.");
+      const next: Documents = {};
+      if (Array.isArray(body.documents)) for (const raw of body.documents) {
+        if (!isRecord(raw) || typeof raw.collection !== "string" || typeof raw.revision !== "number") continue;
+        switch (raw.collection) {
+          case "hero": { const parsed = contentPayloadSchemas.hero.safeParse(raw.payload); if (parsed.success) next.hero = { payload: parsed.data, revision: raw.revision }; break; }
+          case "coaches": { const parsed = contentPayloadSchemas.coaches.safeParse(raw.payload); if (parsed.success) next.coaches = { payload: parsed.data, revision: raw.revision }; break; }
+          case "community": { const parsed = contentPayloadSchemas.community.safeParse(raw.payload); if (parsed.success) next.community = { payload: parsed.data, revision: raw.revision }; break; }
+          case "offerings": { const parsed = contentPayloadSchemas.offerings.safeParse(raw.payload); if (parsed.success) next.offerings = { payload: parsed.data, revision: raw.revision }; break; }
+          case "settings": { const parsed = contentPayloadSchemas.settings.safeParse(raw.payload); if (parsed.success) next.settings = { payload: parsed.data, revision: raw.revision }; break; }
+        }
+      }
+      const rawReadiness = isRecord(body.readiness) ? body.readiness : {};
+      const validCollectionList = (value: unknown) => Array.isArray(value) ? value.filter((item): item is Collection => typeof item === "string" && CONTENT_COLLECTIONS.some((collection) => collection === item)) : [];
+      setReadiness({ missing: validCollectionList(rawReadiness.missing), invalid: validCollectionList(rawReadiness.invalid), publishingEnabled: rawReadiness.publishingEnabled === true });
+      setDocuments(next);
+    } catch (error) { setDocuments(null); setReadiness(null); setLoadError(error instanceof Error ? error.message : "Content could not be loaded."); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void reload(); }, [reload]);
-  return { documents, setDocuments, loading, loadError, reload };
+  return { documents, setDocuments, readiness, loading, loadError, reload };
 }
 
 async function uploadMedia(file: File, onProgress: (status: string) => void): Promise<Media> {
@@ -107,12 +122,10 @@ function Field({ label, value, onChange, multiline = false, type = "text", hint 
 
 function HeroEditor({ value, update }: { value: HeroData; update: (value: HeroData) => void }) {
   return <div className="ops-editor-grid">
-    <Field label="Hero heading" value={value.title} onChange={(title) => update({ ...value, title })} />
-    <Field label="Supporting text" value={value.description} multiline onChange={(description) => update({ ...value, description })} />
     <div className="ops-editor-wide"><MediaPicker label="Desktop hero video (MP4 or MOV, up to 60 seconds)" kind="video" media={value.desktopVideo} onChange={(desktopVideo) => update({ ...value, desktopVideo })} /></div>
     <div className="ops-editor-wide"><MediaPicker label="Mobile hero video (optional)" kind="video" media={value.mobileVideo} onChange={(mobileVideo) => update({ ...value, mobileVideo })} /></div>
     <div className="ops-editor-wide"><MediaPicker label="Video poster or hero fallback image" kind="image" media={value.poster} onChange={(poster) => update({ ...value, poster })} />{value.poster ? <Field label="Poster image description" value={value.poster.alt} onChange={(alt) => update({ ...value, poster: value.poster ? { ...value.poster, alt } : null })} /> : null}</div>
-    <p className="ops-note ops-editor-wide">If no video is saved, the current community-photo carousel stays in use. If a mobile video is empty, the desktop video is used.</p>
+    <p className="ops-note ops-editor-wide">The public hero has no overlay copy. A missing mobile video uses the desktop video; a missing or unavailable video uses the selected poster.</p>
   </div>;
 }
 
@@ -139,7 +152,7 @@ function ExperiencePhotoEditor({ items, update }: { items: ExperiencePhoto[]; up
 }
 
 function SettingsEditor({ value, update }: { value: SettingsData; update: (value: SettingsData) => void }) {
-  return <><div className="ops-editor-grid"><Field label="Address" value={value.address} multiline onChange={(address) => update({ ...value, address })} /><Field label="Location description" value={value.addressCopy} multiline onChange={(addressCopy) => update({ ...value, addressCopy })} /><Field label="Operating hours" value={value.hours} multiline onChange={(hours) => update({ ...value, hours })} /><Field label="Phone" value={value.phone} type="tel" onChange={(phone) => update({ ...value, phone })} /><Field label="Email" value={value.email} type="email" onChange={(email) => update({ ...value, email })} /><Field label="Facebook page" value={value.facebook} type="url" onChange={(facebook) => update({ ...value, facebook })} /><Field label="Instagram page" value={value.instagram} type="url" onChange={(instagram) => update({ ...value, instagram })} /><Field label="Directions link" value={value.mapDirectionsUrl} type="url" onChange={(mapDirectionsUrl) => update({ ...value, mapDirectionsUrl })} hint="Leave empty to use Google Maps search for the address." /><Field label="Gym experience heading" value={value.experienceTitle} onChange={(experienceTitle) => update({ ...value, experienceTitle })} /><Field label="Gym experience description" value={value.experienceDescription} multiline onChange={(experienceDescription) => update({ ...value, experienceDescription })} /></div><h3 className="ops-subheading">Gym experience photos</h3><ExperiencePhotoEditor items={value.experiencePhotos} update={(experiencePhotos) => update({ ...value, experiencePhotos })} /><h3 className="ops-subheading">Frequently asked questions</h3><div className="ops-card-list">{value.faq.map((item, index) => <article className="ops-item-card" key={item.id}><header><strong>Question {index + 1}</strong><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm("Delete this FAQ?")) update({ ...value, faq: value.faq.filter((entry) => entry.id !== item.id) }); }}>Delete</button></header><div className="ops-editor-grid"><Field label="Question" value={item.question} onChange={(question) => update({ ...value, faq: value.faq.map((entry) => entry.id === item.id ? { ...entry, question } : entry) })} /><Field label="Answer" value={item.answer} multiline onChange={(answer) => update({ ...value, faq: value.faq.map((entry) => entry.id === item.id ? { ...entry, answer } : entry) })} /></div></article>)}<button type="button" className="ops-button ops-button-secondary" onClick={() => update({ ...value, faq: [...value.faq, { id: makeId(), question: "", answer: "" }] })}>+ Add FAQ</button></div></>;
+  return <><div className="ops-editor-grid"><Field label="Address" value={value.address} multiline onChange={(address) => update({ ...value, address })} /><Field label="Location description" value={value.addressCopy} multiline onChange={(addressCopy) => update({ ...value, addressCopy })} /><Field label="Nearby landmarks (one per line)" value={value.landmarks.join("\n")} multiline onChange={(landmarks) => update({ ...value, landmarks: landmarks.split("\n").map((item) => item.trim()).filter(Boolean) })} /><Field label="Operating hours" value={value.hours} multiline onChange={(hours) => update({ ...value, hours })} /><Field label="Phone" value={value.phone} type="tel" onChange={(phone) => update({ ...value, phone })} /><Field label="Email" value={value.email} type="email" onChange={(email) => update({ ...value, email })} /><Field label="Facebook page" value={value.facebook} type="url" onChange={(facebook) => update({ ...value, facebook })} /><Field label="Instagram page" value={value.instagram} type="url" onChange={(instagram) => update({ ...value, instagram })} /><Field label="Directions link" value={value.mapDirectionsUrl} type="url" onChange={(mapDirectionsUrl) => update({ ...value, mapDirectionsUrl })} hint="Leave empty to use Google Maps search for the address." /><Field label="Gym experience heading" value={value.experienceTitle} onChange={(experienceTitle) => update({ ...value, experienceTitle })} /><Field label="Gym experience description" value={value.experienceDescription} multiline onChange={(experienceDescription) => update({ ...value, experienceDescription })} /></div><h3 className="ops-subheading">Gym experience photos</h3><ExperiencePhotoEditor items={value.experiencePhotos} update={(experiencePhotos) => update({ ...value, experiencePhotos })} /><h3 className="ops-subheading">Frequently asked questions</h3><div className="ops-card-list">{value.faq.map((item, index) => <article className="ops-item-card" key={item.id}><header><strong>Question {index + 1}</strong><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm("Delete this FAQ?")) update({ ...value, faq: value.faq.filter((entry) => entry.id !== item.id) }); }}>Delete</button></header><div className="ops-editor-grid"><Field label="Question" value={item.question} onChange={(question) => update({ ...value, faq: value.faq.map((entry) => entry.id === item.id ? { ...entry, question } : entry) })} /><Field label="Answer" value={item.answer} multiline onChange={(answer) => update({ ...value, faq: value.faq.map((entry) => entry.id === item.id ? { ...entry, answer } : entry) })} /></div></article>)}<button type="button" className="ops-button ops-button-secondary" onClick={() => update({ ...value, faq: [...value.faq, { id: makeId(), question: "", answer: "" }] })}>+ Add FAQ</button></div></>;
 }
 
 function InquiriesPanel({ onNewCount, sheetsUrl }: { onNewCount: (count: number) => void; sheetsUrl: string }) {
@@ -153,12 +166,31 @@ function InquiriesPanel({ onNewCount, sheetsUrl }: { onNewCount: (count: number)
 }
 
 export function OpsConsole({ ownerEmail, sheetsUrl }: { ownerEmail: string; sheetsUrl: string }) {
-  const { documents, setDocuments, loading, loadError, reload } = useOpsDocs();
+  const { documents, setDocuments, readiness, loading, loadError, reload } = useOpsDocs();
   const [section, setSection] = useState<Section>("overview"); const [dirty, setDirty] = useState<Set<Collection>>(new Set()); const [saving, setSaving] = useState(false); const [notice, setNotice] = useState(""); const [saveError, setSaveError] = useState(""); const [newLeadCount, setNewLeadCount] = useState(0);
   useEffect(() => { if (dirty.size === 0) return; const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; }; window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [dirty]);
   useEffect(() => { void fetch("/api/ops/leads?summary=1", { cache: "no-store" }).then(async (response) => { if (response.ok) { const body = await response.json() as { newCount?: number }; setNewLeadCount(body.newCount ?? 0); } }).catch(() => undefined); }, []);
-  const update = useCallback(<K extends Collection,>(key: K, transform: (value: Payloads[K]) => Payloads[K]) => { setDocuments((current) => { if (!current) return current; return { ...current, [key]: { ...current[key], payload: transform(current[key].payload) } } as Documents; }); setDirty((current) => new Set(current).add(key)); setNotice(""); }, [setDocuments]);
-  async function save<K extends Collection>(key: K) { if (!documents) return; setSaving(true); setSaveError(""); setNotice(""); try { const response = await fetch(`/api/ops/content/${key}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ payload: documents[key].payload, revision: documents[key].revision }) }); const body = await response.json() as { revision?: number; error?: string }; if (!response.ok || typeof body.revision !== "number") throw new Error(body.error ?? "Changes could not be saved."); setDocuments((current) => current ? { ...current, [key]: { ...current[key], revision: body.revision! } } as Documents : current); setDirty((current) => { const next = new Set(current); next.delete(key); return next; }); setNotice("Changes saved and live on the website."); } catch (error) { setSaveError(error instanceof Error ? error.message : "Changes could not be saved. Your edits are still here."); } finally { setSaving(false); } }
+  const update = useCallback(<K extends Collection,>(key: K, transform: (value: Payloads[K]) => Payloads[K]) => {
+    setDocuments((current) => {
+      const document = current?.[key];
+      if (!current || !document) return current;
+      return { ...current, [key]: { ...document, payload: transform(document.payload) } } as Documents;
+    });
+    setDirty((current) => new Set(current).add(key)); setNotice("");
+  }, [setDocuments]);
+  async function save<K extends Collection>(key: K) {
+    const document = documents?.[key]; if (!document) return;
+    setSaving(true); setSaveError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/ops/content/${key}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ payload: document.payload, revision: document.revision }) });
+      const body = await response.json() as { revision?: number; error?: string };
+      if (!response.ok || typeof body.revision !== "number") throw new Error(body.error ?? "Changes could not be saved.");
+      setDocuments((current) => current?.[key] ? { ...current, [key]: { ...current[key], revision: body.revision! } } as Documents : current);
+      setDirty((current) => { const next = new Set(current); next.delete(key); return next; });
+      setNotice(readiness?.publishingEnabled ? "Changes saved and live on the website." : "Changes saved. Public website publishing is disabled until setup is complete.");
+    } catch (error) { setSaveError(error instanceof Error ? error.message : "Changes could not be saved. Your edits are still here."); }
+    finally { setSaving(false); }
+  }
   async function logout() { await fetch("/api/auth/sign-out", { method: "POST" }); window.location.assign("/ops/login"); }
   const navLabel = navigation.find((item) => item.id === section)?.label ?? "Operations";
   const hasDirty = [...dirty].length > 0;
@@ -168,12 +200,16 @@ export function OpsConsole({ ownerEmail, sheetsUrl }: { ownerEmail: string; shee
     setSection(next);
   }
   let activeContent: ReactNode = null;
-  if (documents && section === "hero") activeContent = <HeroEditor value={documents.hero.payload} update={(value) => update("hero", () => value)} />;
-  if (documents && section === "coaches") activeContent = <CoachEditor items={documents.coaches.payload.items} update={(items) => update("coaches", (value) => ({ ...value, items }))} />;
-  if (documents && section === "community") activeContent = <CommunityEditor items={documents.community.payload.items} update={(items) => update("community", (value) => ({ ...value, items }))} />;
-  if (documents && section === "offerings") activeContent = <OfferingEditor value={documents.offerings.payload} update={(value) => update("offerings", () => value)} />;
-  if (documents && section === "settings") activeContent = <SettingsEditor value={documents.settings.payload} update={(value) => update("settings", () => value)} />;
+  if (documents?.hero && section === "hero") activeContent = <HeroEditor value={documents.hero.payload} update={(value) => update("hero", () => value)} />;
+  if (documents?.coaches && section === "coaches") activeContent = <CoachEditor items={documents.coaches.payload.items} update={(items) => update("coaches", (value) => ({ ...value, items }))} />;
+  if (documents?.community && section === "community") activeContent = <CommunityEditor items={documents.community.payload.items} update={(items) => update("community", (value) => ({ ...value, items }))} />;
+  if (documents?.offerings && section === "offerings") activeContent = <OfferingEditor value={documents.offerings.payload} update={(value) => update("offerings", () => value)} />;
+  if (documents?.settings && section === "settings") activeContent = <SettingsEditor value={documents.settings.payload} update={(value) => update("settings", () => value)} />;
   if (section === "overview") activeContent = <div className="ops-overview"><article className="ops-overview-count"><span className="ops-eyebrow">FOLLOW UP</span><strong>{newLeadCount}</strong><p>{newLeadCount === 1 ? "new inquiry" : "new inquiries"} waiting for a first response</p><button type="button" className="ops-button ops-button-primary" onClick={() => navigate("inquiries")}>Open inquiries</button></article><div className="ops-overview-links">{navigation.filter((item) => !["overview", "inquiries"].includes(item.id)).map((item) => <button type="button" key={item.id} onClick={() => navigate(item.id)}><Icon>{item.icon}</Icon><span><b>{item.label}</b><small>Manage website content</small></span><Icon>arrow_forward</Icon></button>)}<button type="button" onClick={() => navigate("inquiries")}><Icon>inbox</Icon><span><b>Inquiries</b><small>Search the Google Sheets lead list</small></span><Icon>arrow_forward</Icon></button></div><a className="ops-button ops-button-secondary" href="/" target="_blank" rel="noreferrer">View the live website ↗</a></div>;
   if (section === "inquiries") activeContent = <InquiriesPanel onNewCount={setNewLeadCount} sheetsUrl={sheetsUrl} />;
-  return <div className="ops-frame"><aside className="ops-sidebar"><a href="/ops" className="ops-brand"><Image src="/brand/daily-habit-mark.png" width={42} height={42} alt="" /><span><b>DAILY HABIT</b><small>OWNER OPERATIONS</small></span></a><nav aria-label="Owner operations">{navigation.map((item) => <button type="button" key={item.id} className={section === item.id ? "is-active" : ""} onClick={() => navigate(item.id)}><Icon>{item.icon}</Icon>{item.label}{item.id === "inquiries" && newLeadCount > 0 ? <span className="ops-nav-count">{newLeadCount}</span> : null}</button>)}</nav><div className="ops-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><Icon>open_in_new</Icon>View website</a><button type="button" onClick={() => void logout()}><Icon>logout</Icon>Sign out</button></div></aside><main className="ops-main"><header className="ops-topbar"><div><span className="ops-eyebrow">DAILY HABIT FITNESS GYM</span><span className="ops-owner-email">{ownerEmail}</span></div><a className="ops-button ops-button-secondary" href="/" target="_blank" rel="noreferrer">View website ↗</a></header><div className="ops-content"><div className="ops-page-heading"><div><span className="ops-eyebrow">OWNER WORKSPACE</span><h1>{navLabel}</h1><p>{section === "overview" ? "A quick look at the owner tasks that need attention." : section === "hero" ? "Update the first impression visitors see." : section === "coaches" ? "Keep coach profiles and photos current." : section === "community" ? "Manage the photos that show your community." : section === "offerings" ? "Keep services, plans, and prices up to date." : section === "settings" ? "Update practical information and common questions." : "Review new inquiries and track your follow-up."}</p></div>{documents && section !== "inquiries" && section !== "overview" ? <button type="button" className="ops-button ops-button-primary" disabled={saving || !dirty.has(section)} onClick={() => void save(section)}>{saving ? "Saving…" : "Save changes"}</button> : null}</div>{loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{loadError}</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}{loading ? <div className="ops-empty">Loading website content…</div> : null}{documents ? <section className="ops-panel" aria-label={navLabel}>{activeContent}</section> : null}{notice ? <p className="ops-save-success" role="status">{notice}</p> : null}{saveError ? <p className="ops-form-error" role="alert">{saveError}</p> : null}</div></main></div>;
+  const collection = isCollection(section) ? section : null;
+  const sectionReady = collection ? Boolean(documents?.[collection]) : true;
+  const hasSetupIssues = Boolean(readiness && (readiness.missing.length || readiness.invalid.length));
+  const incompleteDescription = readiness ? [readiness.missing.length ? `Missing: ${readiness.missing.join(", ")}.` : "", readiness.invalid.length ? `Invalid: ${readiness.invalid.join(", ")}.` : ""].filter(Boolean).join(" ") : "";
+  return <div className="ops-frame"><aside className="ops-sidebar"><a href="/ops" className="ops-brand"><Image src="/brand/daily-habit-mark.png" width={42} height={42} alt="" /><span><b>DAILY HABIT</b><small>OWNER OPERATIONS</small></span></a><nav aria-label="Owner operations">{navigation.map((item) => <button type="button" key={item.id} className={section === item.id ? "is-active" : ""} onClick={() => navigate(item.id)}><Icon>{item.icon}</Icon>{item.label}{item.id === "inquiries" && newLeadCount > 0 ? <span className="ops-nav-count">{newLeadCount}</span> : null}</button>)}</nav><div className="ops-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><Icon>open_in_new</Icon>View website</a><button type="button" onClick={() => void logout()}><Icon>logout</Icon>Sign out</button></div></aside><main className="ops-main"><header className="ops-topbar"><div><span className="ops-eyebrow">DAILY HABIT FITNESS GYM</span><span className="ops-owner-email">{ownerEmail}</span></div><a className="ops-button ops-button-secondary" href="/" target="_blank" rel="noreferrer">View website ↗</a></header><div className="ops-content"><div className="ops-page-heading"><div><span className="ops-eyebrow">OWNER WORKSPACE</span><h1>{navLabel}</h1><p>{section === "overview" ? "A quick look at the owner tasks that need attention." : section === "hero" ? "Update the first impression visitors see." : section === "coaches" ? "Keep coach profiles and photos current." : section === "community" ? "Manage the photos that show your community." : section === "offerings" ? "Keep services, plans, and prices up to date." : section === "settings" ? "Update practical information and common questions." : "Review new inquiries and track your follow-up."}</p></div>{collection && sectionReady ? <button type="button" className="ops-button ops-button-primary" disabled={saving || !dirty.has(collection)} onClick={() => void save(collection)}>{saving ? "Saving…" : "Save changes"}</button> : null}</div>{loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{loadError}</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}{hasSetupIssues ? <div className="ops-alert ops-alert-error" role="status"><span>Some website sections need setup. {incompleteDescription} The dashboard and inquiries are still available. Your developer can finish setup with <code>npm run db:migrate</code> and <code>npm run ops:seed</code>.</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}{readiness && !readiness.publishingEnabled ? <div className="ops-alert" role="status"><span>Website publishing is disabled. Saved edits will not appear publicly until setup is validated and the developer enables database publishing.</span></div> : null}{loading ? <div className="ops-empty">Loading website content…</div> : null}{collection && !sectionReady && !loading && !loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{readiness?.invalid.includes(collection) ? "This section has saved content that needs repair." : "This section has not been initialized."} Ask your developer to run the documented content setup, then reload.</span></div> : null}{documents && (activeContent || section === "overview" || section === "inquiries") ? <section className="ops-panel" aria-label={navLabel}>{activeContent}</section> : null}{notice ? <p className="ops-save-success" role="status">{notice}</p> : null}{saveError ? <p className="ops-form-error" role="alert">{saveError}</p> : null}</div></main></div>;
 }

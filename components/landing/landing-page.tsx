@@ -4,6 +4,8 @@ import { HeroSection } from "@/components/landing/hero-section";
 import { SiteHeader } from "@/components/landing/site-header";
 import { LeadForm } from "@/components/lead-form/lead-form";
 import { stitchContent, type MediaAsset } from "@/content/site";
+import { communityPhotos as bundledCommunityPhotos } from "@/content/community-photos";
+import { getPublicContentOverrides } from "@/lib/ops/public-content";
 
 function Icon({ name, className = "" }: { name: string; className?: string }) {
   return <span className={`material-symbols-outlined ${className}`} aria-hidden="true">{name}</span>;
@@ -27,17 +29,68 @@ function MediaImage({ media, className = "" }: { media: MediaAsset; className?: 
   return <Image className={className} src={media.src} alt={media.alt} fill sizes="(max-width: 900px) 100vw, 50vw" />;
 }
 
-export function LandingPage() {
-  const { benefits, experience, coaching, gallery, memberships, community, faq, location, form, footer } = stitchContent;
+export async function LandingPage() {
+  const content = await getPublicContentOverrides();
+  const { benefits, coaching, gallery, community, form } = stitchContent;
+  const settings = content?.settings;
+  const fallbackExperience = stitchContent.experience;
+  const fallbackMemberships = stitchContent.memberships;
+  const fallbackFaq = stitchContent.faq;
+  const location = {
+    ...stitchContent.location,
+    hours: settings?.hours ?? stitchContent.location.hours,
+    phone: settings?.phone ?? stitchContent.location.phone,
+    email: settings?.email ?? stitchContent.location.email,
+    facebook: settings?.facebook || stitchContent.location.facebook,
+    facebookHandle: settings?.facebook ? (() => { try { return new URL(settings.facebook).pathname.split("/").filter(Boolean).at(-1) || stitchContent.location.facebookHandle; } catch { return stitchContent.location.facebookHandle; } })() : stitchContent.location.facebookHandle,
+    instagram: settings?.instagram || stitchContent.location.instagram,
+    landmarks: settings?.landmarks ?? stitchContent.location.landmarks,
+    mapSubLabel: settings?.address ?? stitchContent.location.mapSubLabel,
+    mapDirectionsUrl: settings?.mapDirectionsUrl || stitchContent.location.mapDirectionsUrl,
+    contactCopy: settings?.addressCopy ?? stitchContent.location.contactCopy,
+  };
+  const experience = settings ? {
+    ...fallbackExperience,
+    title: settings.experienceTitle,
+    description: settings.experienceDescription,
+    cards: settings.experiencePhotos.filter((card) => card.visible).map((card) => ({
+      title: card.title, copy: card.description, media: card.media, label: "", corner: "", chips: [],
+    })),
+  } : fallbackExperience;
+  const coaches = content ? content.coaches.items.filter((coach) => coach.visible).map((coach) => ({
+    name: coach.name, role: coach.role, quote: coach.quote, note: coach.note, label: "", media: coach.media,
+  })) : coaching.coaches;
+  const memberships = content ? {
+    ...fallbackMemberships,
+    title: content.offerings.title,
+    description: content.offerings.description,
+    note: content.offerings.note,
+    tiers: content.offerings.items.filter((offering) => offering.visible).map((offering) => ({
+      badge: offering.badge, name: offering.name, description: offering.description,
+      price: offering.priceMinor === null ? (offering.priceLabel || "Contact us") : new Intl.NumberFormat("en-PH", { style: "currency", currency: offering.currency }).format(offering.priceMinor / 100),
+      priceNote: offering.priceNote, features: offering.features, exclusions: offering.exclusions, featured: offering.featured,
+    })),
+  } : fallbackMemberships;
+  const faq = settings ? { ...fallbackFaq, items: settings.faq } : fallbackFaq;
+  const managedPhotos = content?.community.items.filter((photo) => photo.visible).map((photo) => ({
+    id: photo.id, src: photo.media.src, alt: photo.media.alt, width: photo.media.width, height: photo.media.height, caption: photo.caption,
+  }));
+  const galleryPhotos = managedPhotos ?? bundledCommunityPhotos;
+  const coachOnDuty = coaches[0] ? { name: coaches[0].name, media: coaches[0].media } : null;
+  const footer = {
+    ...stitchContent.footer,
+    facility: settings ? `Open daily ${settings.hours} with active coach guidance.` : stitchContent.footer.facility,
+    location: settings?.address || stitchContent.footer.location,
+  };
   const leadsEnabled = process.env.LEADS_ENABLED === "true";
 
   return (
     <div className="site-frame">
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <SiteHeader />
+      <SiteHeader coachOnDuty={coachOnDuty} />
 
       <main id="main-content" className="stitch-page">
-        <HeroSection />
+        <HeroSection media={content?.hero} fallbackImage={galleryPhotos[0]} />
 
         <section className="stitch-section stitch-benefits" id="benefits" aria-labelledby="benefits-title">
           <div className="site-shell">
@@ -48,7 +101,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="stitch-section stitch-experience" id="experience-services" aria-labelledby="experience-title">
+        {experience.cards.length > 0 ? <section className="stitch-section stitch-experience" id="experience-services" aria-labelledby="experience-title">
           <div className="site-shell">
             <SectionHeader id="experience-title" eyebrow={experience.eyebrow} title={experience.title} description={experience.description} centered />
             <div className="stitch-service-grid">
@@ -75,16 +128,16 @@ export function LandingPage() {
               ))}
             </div>
           </div>
-        </section>
+        </section> : null}
 
-        <section className="stitch-section stitch-coaching" id="coaching-media" aria-labelledby="coaching-title">
+        {coaches.length > 0 ? <section className="stitch-section stitch-coaching" id="coaching-media" aria-labelledby="coaching-title">
           <div className="site-shell">
             <div className="stitch-section-header-row">
               <SectionHeader id="coaching-title" eyebrow={coaching.eyebrow} title={coaching.title} />
               <span className="stitch-section-index">02 / 04</span>
             </div>
             <div className="stitch-coach-grid">
-              {coaching.coaches.map((coach) => (
+              {coaches.map((coach) => (
                 <article className="stitch-coach-profile" key={coach.name}>
                   <div className="stitch-coach-photo">
                     <MediaImage media={coach.media} />
@@ -102,24 +155,24 @@ export function LandingPage() {
               ))}
             </div>
           </div>
-        </section>
+        </section> : null}
 
-        <section className="stitch-section stitch-gallery" aria-labelledby="gallery-title">
+        {galleryPhotos.length > 0 ? <section className="stitch-section stitch-gallery" aria-labelledby="gallery-title">
           <div className="site-shell">
             <SectionHeader id="gallery-title" eyebrow={gallery.eyebrow} title={gallery.title} description={gallery.description} centered />
-            <CommunityGallery />
+            <CommunityGallery photos={managedPhotos} />
           </div>
-        </section>
+        </section> : null}
 
-        <section className="stitch-section stitch-memberships" id="memberships" aria-labelledby="memberships-title">
+        {memberships.tiers.length > 0 ? <section className="stitch-section stitch-memberships" id="memberships" aria-labelledby="memberships-title">
           <div className="site-shell"><SectionHeader id="memberships-title" eyebrow={memberships.eyebrow} title={memberships.title} description={memberships.description} centered /><div className="stitch-membership-grid">{memberships.tiers.map((tier) => <article className={`stitch-membership-card${tier.featured ? " is-featured" : ""}`} key={tier.name}><span className="stitch-tier-badge">{tier.badge}</span><h3>{tier.name}</h3><p>{tier.description}</p><div className="stitch-tier-price"><strong>{tier.price}</strong>{tier.priceNote ? <span>{tier.priceNote}</span> : null}</div><ul>{tier.features.map((feature) => <li key={feature}><Icon name="check" />{feature}</li>)}{tier.exclusions.map((feature) => <li className="is-excluded" key={feature}><Icon name="remove" />{feature}</li>)}</ul><a className={`stitch-tier-button${tier.featured ? " is-primary" : ""}`} href="#register">Select Plan <ArrowForward /></a>{tier.featured ? <span className="stitch-community-favorite"><Icon name="star" />Community Favorite</span> : null}</article>)}</div><p className="stitch-membership-note"><Icon name="info" />{memberships.note}</p></div>
-        </section>
+        </section> : null}
 
         <section className="stitch-section stitch-community" aria-labelledby="community-title">
           <div className="site-shell"><SectionHeader id="community-title" eyebrow={community.eyebrow} title={community.title} /><div className="stitch-community-grid"><article className="stitch-feed-card"><div className="stitch-feed-image"><MediaImage media={community.feed.media} /><div className="stitch-feed-shade" aria-hidden="true" /></div><div className="stitch-feed-body"><div className="stitch-feed-meta"><b>{community.feed.label}</b><span>{community.feed.timestamp}</span></div><div className="stitch-feed-tags">{community.feed.tags.map((tag) => <span key={tag}>{tag}</span>)}</div><blockquote>“{community.feed.quote}”</blockquote><p>{community.feed.copy}</p><div className="stitch-feed-stats"><span><Icon name="favorite" />{community.feed.celebrations}</span><span><Icon name="chat_bubble" />{community.feed.comments}</span><b>#NoEgoJustHabits</b></div></div></article><div className="stitch-testimonial-list">{community.testimonials.map((testimonial) => <article className="stitch-testimonial" key={testimonial.name}><div className="stitch-testimonial-person"><Image src={testimonial.media.src} alt={testimonial.media.alt} width={96} height={96} /><div><b>{testimonial.name}</b><small>{testimonial.detail}</small></div></div><p>“{testimonial.quote}”</p><span className="stitch-testimonial-star"><Icon name="star" /></span></article>)}</div></div></div>
         </section>
 
-        <section className="stitch-section stitch-faq" id="faq" aria-labelledby="faq-title"><div className="site-shell stitch-faq-grid"><SectionHeader id="faq-title" eyebrow={faq.eyebrow} title={faq.title} description={faq.description} /><div className="stitch-faq-list">{faq.items.map((item) => <details key={item.question}><summary>{item.question}<Icon name="expand_more" /></summary><p>{item.answer}</p></details>)}</div></div></section>
+        {faq.items.length > 0 ? <section className="stitch-section stitch-faq" id="faq" aria-labelledby="faq-title"><div className="site-shell stitch-faq-grid"><SectionHeader id="faq-title" eyebrow={faq.eyebrow} title={faq.title} description={faq.description} /><div className="stitch-faq-list">{faq.items.map((item) => <details key={item.question}><summary>{item.question}<Icon name="expand_more" /></summary><p>{item.answer}</p></details>)}</div></div></section> : null}
 
         <section className="stitch-section stitch-location" id="location-contact" aria-labelledby="location-title">
           <div className="site-shell">
