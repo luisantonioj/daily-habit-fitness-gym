@@ -85,6 +85,13 @@ function PhotoViewer({ photos, initialIndex, onClose }: { photos: readonly Galle
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}
       onKeyDown={(event) => {
+        if (event.key === "Tab") {
+          const focusable = [...(dialog.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])];
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault(); move(event.key === "ArrowLeft" ? -1 : 1);
         }
