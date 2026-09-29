@@ -33,7 +33,7 @@ async function main() {
   await seed("community", { items: photos });
   await seed("offerings", { title: stitchContent.memberships.title, description: stitchContent.memberships.description, note: stitchContent.memberships.note, items: offerings });
   await seed("settings", {
-    address: location.address, addressCopy: location.addressCopy, hours: location.hours, phone: location.phone,
+    address: location.mapSubLabel, addressCopy: "", hours: location.hours, phone: location.phone,
     email: location.email, facebook: location.facebook, instagram: "", mapDirectionsUrl: location.mapDirectionsUrl,
     experienceTitle: stitchContent.experience.title, experienceDescription: stitchContent.experience.description,
     experiencePhotos: stitchContent.experience.cards.map((card, index) => ({ id: `experience-${index + 1}`, title: card.title, description: card.copy, media: card.media, visible: true })),
