@@ -5,6 +5,7 @@ export const contentEntries = pgTable("content_entries", {
   id: uuid("id").defaultRandom().primaryKey(),
   collection: text("collection").notNull(),
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  payloadVersion: integer("payload_version").notNull().default(1),
   sortOrder: integer("sort_order").notNull().default(0),
   visible: boolean("visible").notNull().default(true),
   revision: integer("revision").notNull().default(1),

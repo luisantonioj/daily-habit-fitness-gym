@@ -1,47 +1,50 @@
-import { readdir } from "node:fs/promises";
-import path from "node:path";
 import { loadEnvConfig } from "@next/env";
 
 loadEnvConfig(process.cwd());
 
 async function main() {
-  const { stitchContent } = await import("@/content/site");
-  const { readDocument, writeDocument } = await import("@/lib/ops/content");
+  const [{ CONTENT_SCHEMA_VERSION }, { CONTENT_COLLECTIONS, insertMissingDocument, readDocument, upgradeDocument }, { getContentDefaults, upgradeContentPayload }] = await Promise.all([
+    import("@/lib/ops/content-validation"), import("@/lib/ops/content"), import("@/lib/ops/content-defaults"),
+  ]);
+  const defaults = getContentDefaults();
+  const result = { created: [] as string[], upgraded: [] as string[], skipped: [] as string[], invalid: [] as string[] };
 
-  async function seed(collection: "hero" | "coaches" | "community" | "offerings" | "settings", payload: Record<string, unknown>) {
-    if (await readDocument(collection)) return;
-    await writeDocument(collection, payload);
-    console.info(`Seeded ${collection} content.`);
+  for (const collection of CONTENT_COLLECTIONS) {
+    const existing = await readDocument(collection);
+    if (!existing) {
+      const inserted = await insertMissingDocument(collection, defaults[collection]);
+      (inserted ? result.created : result.skipped).push(collection);
+      continue;
+    }
+    if (existing.payloadVersion < CONTENT_SCHEMA_VERSION) {
+      try {
+        const upgraded = upgradeContentPayload(collection, existing.payload);
+        const written = await upgradeDocument(collection, upgraded, existing.payloadVersion);
+        (written ? result.upgraded : result.skipped).push(collection);
+      } catch {
+        result.invalid.push(collection);
+      }
+      continue;
+    }
+    try {
+      upgradeContentPayload(collection, existing.payload);
+      result.skipped.push(collection);
+    } catch {
+      result.invalid.push(collection);
+    }
   }
 
-  const photos = (await readdir(path.join(process.cwd(), "public/community")))
-    .filter((file) => /\.(jpe?g|png|webp)$/i.test(file))
-    .sort()
-    .map((file, index) => ({ id: `community-${index + 1}`, media: { src: `/community/${file}`, alt: "Daily Habit community members training together" }, caption: "", visible: true }));
-  const coaches = stitchContent.coaching.coaches.map((coach, index) => ({
-    id: `coach-${index + 1}`, name: coach.name, role: coach.role, biography: "", specialties: coach.note,
-    quote: coach.quote, note: coach.note, media: coach.media, visible: true,
-  }));
-  const offerings = stitchContent.memberships.tiers.map((tier, index) => ({
-    id: `offering-${index + 1}`, name: tier.name, description: tier.description, badge: tier.badge,
-    priceMinor: null, priceLabel: tier.price, currency: "PHP", priceNote: tier.priceNote,
-    features: [...tier.features], exclusions: [...tier.exclusions], featured: tier.featured, visible: true,
-  }));
-  const location = stitchContent.location;
-  await seed("hero", { title: "Build the Habit That Changes Everything.", description: "An approachable, zero-intimidation fitness community tailored for beginners and everyday progress. No judgment—just consistent daily habits.", desktopVideo: null, mobileVideo: null, poster: null });
-  await seed("coaches", { items: coaches });
-  await seed("community", { items: photos });
-  await seed("offerings", { title: stitchContent.memberships.title, description: stitchContent.memberships.description, note: stitchContent.memberships.note, items: offerings });
-  await seed("settings", {
-    address: location.mapSubLabel, addressCopy: "", hours: location.hours, phone: location.phone,
-    email: location.email, facebook: location.facebook, instagram: "", mapDirectionsUrl: location.mapDirectionsUrl,
-    experienceTitle: stitchContent.experience.title, experienceDescription: stitchContent.experience.description,
-    experiencePhotos: stitchContent.experience.cards.map((card, index) => ({ id: `experience-${index + 1}`, title: card.title, description: card.copy, media: card.media, visible: true })),
-    faq: stitchContent.faq.items.map((item, index) => ({ id: `faq-${index + 1}`, question: item.question, answer: item.answer })),
-  });
+  console.info("Operations content initialization complete.");
+  console.info(`Created: ${result.created.join(", ") || "none"}`);
+  console.info(`Upgraded: ${result.upgraded.join(", ") || "none"}`);
+  console.info(`Skipped (already present): ${result.skipped.join(", ") || "none"}`);
+  if (result.invalid.length) {
+    console.error(`Needs manual repair (preserved): ${result.invalid.join(", ")}`);
+    process.exitCode = 1;
+  }
 }
 
 main().catch((error: unknown) => {
-  console.error("Operations content seed failed", error instanceof Error ? error.message : "Unknown error");
+  console.error("Operations content initialization failed", error instanceof Error ? error.message : "Unknown error");
   process.exitCode = 1;
 });
