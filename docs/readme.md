@@ -48,11 +48,16 @@ The Next.js server layer uses App Router Route Handlers under `app/api`. Keep Go
 
 ```bash
 npm install
-Copy-Item .env.example .env.local
+cp .env.example .env.local
+# Add the required values to .env.local before running the database commands.
 npm run db:migrate
 npm run ops:seed
+# Run this once for a new owner account; do not repeat for an existing owner.
+npm run ops:create-owner
 npm run dev
 ```
+
+The seed uses the current rendered site content, the ordered `content/community-photos.ts` manifest, and the bundled hero videos. It is safe to rerun: it creates missing sections, upgrades older payloads additively, and preserves owner edits. Keep `ADMIN_CONTENT_ENABLED=false` until the seed reports no invalid sections and the public page has been checked; then set it to `true` and restart the app. `/ops` also shows missing, invalid, provider, and publishing-disabled states separately.
 
 Open `http://localhost:3000` in a browser. Use the test and build commands below before creating a commit.
 

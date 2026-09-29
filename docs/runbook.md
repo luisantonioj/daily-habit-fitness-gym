@@ -80,11 +80,11 @@ Approval must be recorded before public launch. A sample value can be replaced w
 
 1. Create a Neon project and put its connection URL in a protected local environment.
 2. Configure `BETTER_AUTH_SECRET` with a long, random value and set `OWNER_EMAIL` to the head coach's email.
-3. Run `npm run db:migrate`, then `npm run ops:seed` to copy the current rendered content and local community photos into Neon. The seed is safe to rerun and will not overwrite an existing section.
+3. Run `npm run db:migrate`, then `npm run ops:seed` to copy the current rendered content, both bundled hero videos, and the curated community-photo manifest (including order, dimensions, and alt text) into Neon. The seed validates each collection, inserts only missing rows, upgrades older records additively, and is safe to rerun without overwriting owner edits. Review its created/skipped/upgraded/invalid summary.
 4. Set a strong one-time `OWNER_PROVISION_PASSWORD` and run `npm run ops:create-owner`. Remove the password from the environment when the command completes.
 5. Create a Cloudinary account and configure its cloud name, API key, and API secret as server-only values. Set `CLOUDINARY_NOTIFICATION_URL` to the public HTTPS `/api/webhooks/cloudinary` endpoint if it differs from `NEXT_PUBLIC_SITE_URL`. Match the app's limits: 10 MB per image and 100 MB/60 seconds per video.
 6. Configure `GOOGLE_SHEETS_URL` for the **Open Google Sheets** shortcut. The Sheet remains private and remains the inquiry system of record.
-7. Verify `/ops/login`, password recovery, every seeded section, uploads, and inquiry updates using test provider accounts and a test Sheet. Set `ADMIN_CONTENT_ENABLED=true` only after verifying the seeded public content in a preview deployment.
+7. Verify `/ops/login`, password recovery, every seeded section, uploads, and inquiry updates using test provider accounts and a test Sheet. Confirm `/api/ops/content` reports no missing or invalid collections. Set `ADMIN_CONTENT_ENABLED=true` only after verifying the seeded public content in a preview deployment. If publishing is enabled and Neon fails, the public page surfaces the failure rather than displaying stale content.
 8. Use `docs/ops-owner-guide.md` to introduce the owner to the workspace.
 
 The provisioning command enables sign-up only in its own process. Do not set `OWNER_PROVISIONING` on a running app or in production. Changing `OWNER_EMAIL` does not migrate an account automatically; coordinate an owner change with the developer.
