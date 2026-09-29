@@ -2,19 +2,18 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { loadEnvConfig } from "@next/env";
 
-export {};
 loadEnvConfig(process.cwd());
 
-const { stitchContent } = await import("@/content/site");
-const { readDocument, writeDocument } = await import("@/lib/ops/content");
-
-async function seed(collection: "hero" | "coaches" | "community" | "offerings" | "settings", payload: Record<string, unknown>) {
-  if (await readDocument(collection)) return;
-  await writeDocument(collection, payload);
-  console.info(`Seeded ${collection} content.`);
-}
-
 async function main() {
+  const { stitchContent } = await import("@/content/site");
+  const { readDocument, writeDocument } = await import("@/lib/ops/content");
+
+  async function seed(collection: "hero" | "coaches" | "community" | "offerings" | "settings", payload: Record<string, unknown>) {
+    if (await readDocument(collection)) return;
+    await writeDocument(collection, payload);
+    console.info(`Seeded ${collection} content.`);
+  }
+
   const photos = (await readdir(path.join(process.cwd(), "public/community")))
     .filter((file) => /\.(jpe?g|png|webp)$/i.test(file))
     .sort()
