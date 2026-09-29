@@ -29,6 +29,22 @@ function MediaImage({ media, className = "" }: { media: MediaAsset; className?: 
   return <Image className={className} src={media.src} alt={media.alt} fill sizes="(max-width: 900px) 100vw, 50vw" />;
 }
 
+function socialLabel(url: string, fallback: string) {
+  if (!url) return "";
+  try { return new URL(url).pathname.split("/").filter(Boolean).at(-1) || fallback; }
+  catch { return fallback; }
+}
+
+function mapEmbedFor(address: string) {
+  const query = encodeURIComponent(`Daily Habit Fitness Gym, ${address || stitchContent.location.mapSubLabel}`);
+  return `https://maps.google.com/maps?q=${query}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+}
+
+function directionsFor(address: string) {
+  const query = encodeURIComponent(`Daily Habit Fitness Gym, ${address || stitchContent.location.mapSubLabel}`);
+  return `https://www.google.com/maps/search/?api=1&query=${query}`;
+}
+
 export async function LandingPage() {
   const content = await getPublicContentOverrides();
   const { benefits, coaching, gallery, community, form } = stitchContent;
@@ -41,12 +57,13 @@ export async function LandingPage() {
     hours: settings?.hours ?? stitchContent.location.hours,
     phone: settings?.phone ?? stitchContent.location.phone,
     email: settings?.email ?? stitchContent.location.email,
-    facebook: settings?.facebook || stitchContent.location.facebook,
-    facebookHandle: settings?.facebook ? (() => { try { return new URL(settings.facebook).pathname.split("/").filter(Boolean).at(-1) || stitchContent.location.facebookHandle; } catch { return stitchContent.location.facebookHandle; } })() : stitchContent.location.facebookHandle,
-    instagram: settings?.instagram || stitchContent.location.instagram,
+    facebook: settings ? settings.facebook : stitchContent.location.facebook,
+    facebookHandle: settings ? socialLabel(settings.facebook, stitchContent.location.facebookHandle) : stitchContent.location.facebookHandle,
+    instagram: settings ? settings.instagram : stitchContent.location.instagram,
     landmarks: settings?.landmarks ?? stitchContent.location.landmarks,
     mapSubLabel: settings?.address ?? stitchContent.location.mapSubLabel,
-    mapDirectionsUrl: settings?.mapDirectionsUrl || stitchContent.location.mapDirectionsUrl,
+    mapEmbedUrl: settings ? mapEmbedFor(settings.address) : stitchContent.location.mapEmbedUrl,
+    mapDirectionsUrl: settings ? settings.mapDirectionsUrl || directionsFor(settings.address) : stitchContent.location.mapDirectionsUrl,
     contactCopy: settings?.addressCopy ?? stitchContent.location.contactCopy,
   };
   const experience = settings ? {
@@ -186,18 +203,22 @@ export async function LandingPage() {
                 <article>
                   <div><Icon name="contact_phone" /><h3>Direct Contact</h3></div>
                   <div className="stitch-contact-links">
-                    <a href={`tel:${location.phone.replace(/\s+/g, "")}`} className="stitch-contact-link">
+                    {location.phone ? <a href={`tel:${location.phone.replace(/\s+/g, "")}`} className="stitch-contact-link">
                       <Icon name="call" />
                       <span>{location.phone}</span>
-                    </a>
-                    <a href={`mailto:${location.email}`} className="stitch-contact-link">
+                    </a> : null}
+                    {location.email ? <a href={`mailto:${location.email}`} className="stitch-contact-link">
                       <Icon name="mail" />
                       <span>{location.email}</span>
-                    </a>
-                    <a href={location.facebook} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
+                    </a> : null}
+                    {location.facebook ? <a href={location.facebook} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
                       <Icon name="link" />
                       <span>{location.facebookHandle}</span>
-                    </a>
+                    </a> : null}
+                    {location.instagram ? <a href={location.instagram} target="_blank" rel="noopener noreferrer" className="stitch-contact-link">
+                      <Icon name="photo_camera" />
+                      <span>{socialLabel(location.instagram, "Instagram")}</span>
+                    </a> : null}
                   </div>
                   <p>{location.contactCopy}</p>
                 </article>
