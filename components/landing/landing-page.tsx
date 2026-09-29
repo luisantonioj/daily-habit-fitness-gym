@@ -90,7 +90,7 @@ export async function LandingPage() {
       <SiteHeader coachOnDuty={coachOnDuty} />
 
       <main id="main-content" className="stitch-page">
-        <HeroSection media={content?.hero} fallbackImage={galleryPhotos[0]} />
+        <HeroSection media={content ? { desktopVideo: content.hero.desktopVideo, mobileVideo: content.hero.mobileVideo, poster: content.hero.poster } : undefined} fallbackImage={galleryPhotos[0]} />
 
         <section className="stitch-section stitch-benefits" id="benefits" aria-labelledby="benefits-title">
           <div className="site-shell">
