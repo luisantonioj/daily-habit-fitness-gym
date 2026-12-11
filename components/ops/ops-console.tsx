@@ -9,8 +9,6 @@ type Media = { src: string; alt: string; publicId?: string; resourceType?: "imag
 type HeroData = ContentPayload<"hero">;
 type Coach = ContentPayload<"coaches">["items"][number];
 type CommunityPhoto = ContentPayload<"community">["items"][number];
-type Offering = ContentPayload<"offerings">["items"][number];
-type ExperiencePhoto = ContentPayload<"settings">["experiencePhotos"][number];
 type SettingsData = ContentPayload<"settings">;
 type Payloads = { [K in Collection]: ContentPayload<K> };
 type Doc<K extends Collection> = { payload: Payloads[K]; revision: number };
@@ -106,60 +104,206 @@ async function uploadMedia(file: File, onProgress: (status: string) => void): Pr
   throw new Error("Media processing is taking longer than expected. The current website media remains unchanged; try again later.");
 }
 
-function MediaPicker({ label, kind, media, onChange }: { label: string; kind: "image" | "video"; media: Media | null; onChange: (value: Media | null) => void }) {
+function MediaPicker({ label, kind, media, onChange, removable = true }: { label: string; kind: "image" | "video"; media: Media | null; onChange: (value: Media | null) => void; removable?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("Uploading…");
   const [error, setError] = useState("");
-  return <div className="ops-media-picker"><label>{label}<input type="file" accept={kind === "image" ? "image/*" : "video/*"} disabled={busy} onChange={async (event) => {
-    const input = event.currentTarget; const file = input.files?.[0]; if (!file) return; setBusy(true); setProgress("Uploading…"); setError("");
-    try { const next = await uploadMedia(file, setProgress); if (next.resourceType !== kind) throw new Error(`Choose a ${kind} file.`); onChange(next); }
-    catch (cause) { setProgress("Failed"); setError(cause instanceof Error ? cause.message : "Upload failed."); }
-    finally { setBusy(false); input.value = ""; }
-  }} /></label>
-  {busy || error ? <span className="ops-inline-status" role="status">{progress}</span> : null}
-  {error ? <span className="ops-form-error" role="alert">{error}</span> : null}
-  {media ? <div className="ops-media-preview">{kind === "video" ? <video src={media.src} controls muted playsInline /> : <Image src={media.src} alt={media.alt} width={160} height={100} unoptimized />}<button type="button" className="ops-text-button" onClick={() => onChange(null)}>Remove</button></div> : <span className="ops-inline-status">No {kind} selected</span>}
+  const inputId = `ops-media-${useId()}`;
+  return <div className="ops-media-picker">
+    <span className="ops-media-label">{label}</span>
+    <div className={`ops-media-frame${kind === "video" ? " is-video" : ""}`}>
+      {media?.src ? (kind === "video" ? <video src={media.src} controls muted playsInline /> : <Image src={media.src} alt={media.alt} fill sizes="22rem" unoptimized />) : <span className="ops-media-empty"><Icon>{kind === "video" ? "movie" : "image"}</Icon>No {kind}</span>}
+      {busy ? <span className="ops-media-busy" role="status">{progress}</span> : null}
+    </div>
+    <div className="ops-media-actions">
+      <label htmlFor={inputId} className={`ops-button ops-button-secondary ops-button-sm${busy ? " is-disabled" : ""}`}><Icon>upload</Icon>{media?.src ? "Replace" : "Upload"}</label>
+      <input id={inputId} className="sr-only" type="file" accept={kind === "image" ? "image/*" : "video/*"} disabled={busy} onChange={async (event) => {
+        const input = event.currentTarget; const file = input.files?.[0]; if (!file) return; setBusy(true); setProgress("Uploading…"); setError("");
+        try { const next = await uploadMedia(file, setProgress); if (next.resourceType !== kind) throw new Error(`Choose a ${kind} file.`); onChange(next); }
+        catch (cause) { setProgress("Failed"); setError(cause instanceof Error ? cause.message : "Upload failed."); }
+        finally { setBusy(false); input.value = ""; }
+      }} />
+      {media?.src && removable ? <button type="button" className="ops-text-button" onClick={() => onChange(null)}>Remove</button> : null}
+    </div>
+    {error ? <span className="ops-form-error" role="alert">{error}</span> : null}
   </div>;
 }
 
-function Field({ label, value, onChange, multiline = false, type = "text", hint }: { label: string; value: string; onChange: (value: string) => void; multiline?: boolean; type?: string; hint?: string }) {
+function Field({ label, value, onChange, multiline = false, type = "text", hint, rows = 3, wide = false }: { label: string; value: string; onChange: (value: string) => void; multiline?: boolean; type?: string; hint?: string; rows?: number; wide?: boolean }) {
   const id = `ops-field-${useId()}`;
-  return <div className="ops-field"><label htmlFor={id}>{label}</label>{multiline ? <textarea id={id} rows={3} value={value} onChange={(event) => onChange(event.target.value)} /> : <input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} />}{hint ? <small>{hint}</small> : null}</div>;
+  return <div className={`ops-field${wide ? " ops-editor-wide" : ""}`}><label htmlFor={id}>{label}</label>{multiline ? <textarea id={id} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} /> : <input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} />}{hint ? <small>{hint}</small> : null}</div>;
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return <label className="ops-toggle"><input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span aria-hidden="true" />{label}</label>;
+}
+
+type ListItem = { id: string; visible?: boolean };
+/**
+ * List-and-editor layout: a compact list (or photo grid) on the left and the
+ * selected item's fields on the right, so only one item's form is open at a time.
+ */
+function ListEditor<T extends ListItem>({ items, update, itemLabel, describe, thumb, renderEditor, create, addLabel, layout = "list", max }: {
+  items: T[]; update: (items: T[]) => void; itemLabel: string;
+  describe: (item: T, index: number) => { title: string; subtitle?: string };
+  thumb?: (item: T) => ReactNode; renderEditor: (item: T, patch: (change: Partial<T>) => void) => ReactNode;
+  create: () => T; addLabel: string; layout?: "list" | "grid"; max?: number;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(items[0]?.id ?? null);
+  const index = Math.max(0, items.findIndex((item) => item.id === selectedId));
+  const selected = items[index];
+  const patch = (change: Partial<T>) => selected && update(items.map((item) => item.id === selected.id ? { ...item, ...change } : item));
+  const move = (direction: -1 | 1) => { const target = index + direction; if (target < 0 || target >= items.length) return; const next = [...items]; [next[index], next[target]] = [next[target], next[index]]; update(next); };
+  const add = () => { const item = create(); update([...items, item]); setSelectedId(item.id); };
+  const remove = () => { if (!selected) return; const { title } = describe(selected, index); if (!window.confirm(`Delete ${title || `this ${itemLabel}`}?`)) return; const next = items.filter((item) => item.id !== selected.id); update(next); setSelectedId(next[Math.min(index, next.length - 1)]?.id ?? null); };
+  return <div className={`ops-split ops-split-${layout}`}>
+    <div className="ops-split-list">
+      <div className="ops-split-list-head"><span>{items.length} {items.length === 1 ? itemLabel : `${itemLabel}s`}</span><button type="button" className="ops-button ops-button-secondary ops-button-sm" disabled={max !== undefined && items.length >= max} onClick={add}><Icon>add</Icon>{addLabel}</button></div>
+      <ul role="listbox" aria-label={`${itemLabel}s`}>
+        {items.map((item, itemIndex) => { const { title, subtitle } = describe(item, itemIndex); return <li key={item.id}>
+          <button type="button" role="option" aria-selected={item.id === selected?.id} className={item.id === selected?.id ? "is-selected" : ""} onClick={() => setSelectedId(item.id)} title={title}>
+            {thumb ? thumb(item) : null}
+            {layout === "list" ? <span className="ops-split-text"><b>{title || `New ${itemLabel}`}</b>{subtitle ? <small>{subtitle}</small> : null}</span> : <span className="sr-only">{title}</span>}
+            {item.visible === undefined ? null : <i className={`ops-dot${item.visible ? "" : " is-off"}`} aria-label={item.visible ? "Visible" : "Hidden"} />}
+          </button>
+        </li>; })}
+      </ul>
+    </div>
+    {selected ? <div className="ops-split-editor" key={selected.id}>
+      <header>
+        <strong>{describe(selected, index).title || `New ${itemLabel}`}</strong>
+        <div className="ops-item-actions">
+          <button type="button" aria-label={`Move ${itemLabel} up`} disabled={index === 0} onClick={() => move(-1)}><Icon>arrow_upward</Icon></button>
+          <button type="button" aria-label={`Move ${itemLabel} down`} disabled={index === items.length - 1} onClick={() => move(1)}><Icon>arrow_downward</Icon></button>
+          <button type="button" className="ops-delete-button" onClick={remove}><Icon>delete</Icon>Delete</button>
+        </div>
+      </header>
+      {renderEditor(selected, patch)}
+    </div> : <div className="ops-split-editor ops-empty">Nothing here yet. Use “{addLabel}” to create one.</div>}
+  </div>;
 }
 
 function HeroEditor({ value, update }: { value: HeroData; update: (value: HeroData) => void }) {
-  return <div className="ops-editor-grid">
-    <div className="ops-editor-wide"><MediaPicker label="Desktop hero video (MP4 or MOV, up to 60 seconds)" kind="video" media={value.desktopVideo} onChange={(desktopVideo) => update({ ...value, desktopVideo })} /></div>
-    <div className="ops-editor-wide"><MediaPicker label="Mobile hero video (optional)" kind="video" media={value.mobileVideo} onChange={(mobileVideo) => update({ ...value, mobileVideo })} /></div>
-    <div className="ops-editor-wide"><MediaPicker label="Video poster or hero fallback image" kind="image" media={value.poster} onChange={(poster) => update({ ...value, poster })} />{value.poster ? <Field label="Poster image description" value={value.poster.alt} onChange={(alt) => update({ ...value, poster: value.poster ? { ...value.poster, alt } : null })} /> : null}</div>
-    <p className="ops-note ops-editor-wide">The public hero has no overlay copy. A missing mobile video uses the desktop video; a missing or unavailable video uses the selected poster.</p>
+  return <div className="ops-hero-grid">
+    <MediaPicker label="Desktop video" kind="video" media={value.desktopVideo} onChange={(desktopVideo) => update({ ...value, desktopVideo })} />
+    <MediaPicker label="Phone video (optional)" kind="video" media={value.mobileVideo} onChange={(mobileVideo) => update({ ...value, mobileVideo })} />
+    <div className="ops-stack">
+      <MediaPicker label="Poster image" kind="image" media={value.poster} onChange={(poster) => update({ ...value, poster })} />
+      {value.poster ? <Field label="Poster description" value={value.poster.alt} onChange={(alt) => update({ ...value, poster: value.poster ? { ...value.poster, alt } : null })} /> : null}
+    </div>
+    <p className="ops-note ops-editor-wide"><Icon>info</Icon>Videos up to 60 seconds. Phones use the desktop video when no phone video is set; the poster shows while loading or for visitors who turn off motion.</p>
   </div>;
 }
 
+const coachThumb = (coach: Coach) => <Thumb media={coach.media} />;
 function CoachEditor({ items, update }: { items: Coach[]; update: (items: Coach[]) => void }) {
-  const patch = (id: string, change: Partial<Coach>) => update(items.map((item) => item.id === id ? { ...item, ...change } : item));
-  return <div className="ops-card-list">{items.map((coach, index) => <article className="ops-item-card" key={coach.id}>
-    <header><div><Thumb media={coach.media} /><span className="ops-item-title"><strong>{coach.name || "New coach"}</strong><span className={`ops-visibility${coach.visible ? "" : " is-hidden"}`}>{coach.visible ? "Visible" : "Hidden"}</span></span></div><div className="ops-item-actions"><button type="button" aria-label={`Move ${coach.name} up`} disabled={index === 0} onClick={() => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next); }}>↑</button><button type="button" aria-label={`Move ${coach.name} down`} disabled={index === items.length - 1} onClick={() => { const next = [...items]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next); }}>↓</button><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm(`Remove ${coach.name || "this coach"} from the website?`)) update(items.filter((item) => item.id !== coach.id)); }}>Delete</button></div></header>
-    <div className="ops-editor-grid"><Field label="Coach name" value={coach.name} onChange={(name) => patch(coach.id, { name })} /><Field label="Role" value={coach.role} onChange={(role) => patch(coach.id, { role })} /><Field label="Biography" value={coach.biography} multiline onChange={(biography) => patch(coach.id, { biography })} /><Field label="Specialties" value={coach.specialties} onChange={(specialties) => patch(coach.id, { specialties })} /><Field label="Quote" value={coach.quote} multiline onChange={(quote) => patch(coach.id, { quote })} /><Field label="Coaching note" value={coach.note} onChange={(note) => patch(coach.id, { note })} /><label className="ops-checkbox"><input type="checkbox" checked={coach.visible} onChange={(event) => patch(coach.id, { visible: event.target.checked })} /> Show on website</label><Field label="Portrait description" value={coach.media.alt} onChange={(alt) => patch(coach.id, { media: { ...coach.media, alt } })} /><div className="ops-editor-wide"><MediaPicker label="Coach picture" kind="image" media={coach.media} onChange={(media) => media && patch(coach.id, { media })} /></div></div>
-  </article>)}<button type="button" className="ops-button ops-button-secondary" onClick={() => update([...items, { id: makeId(), name: "", role: "", biography: "", specialties: "", quote: "", note: "", media: { src: "/brand/daily-habit-mark.png", alt: "" }, visible: true }])}>+ Add coach</button></div>;
+  return <ListEditor items={items} update={update} itemLabel="coach" addLabel="Add coach" thumb={coachThumb}
+    describe={(coach) => ({ title: coach.name, subtitle: coach.role || coach.note })}
+    create={() => ({ id: makeId(), name: "", role: "", biography: "", specialties: "", quote: "", note: "", media: { src: "/brand/daily-habit-mark.png", alt: "" }, visible: true })}
+    renderEditor={(coach, patch) => <div className="ops-item-layout">
+      <MediaPicker label="Portrait" kind="image" media={coach.media} removable={false} onChange={(media) => media && patch({ media })} />
+      <div className="ops-editor-grid">
+        <Field label="Name" value={coach.name} onChange={(name) => patch({ name })} />
+        <Field label="Role" value={coach.role} onChange={(role) => patch({ role })} />
+        <Field label="Quote" value={coach.quote} multiline rows={2} wide onChange={(quote) => patch({ quote })} />
+        <Field label="Coaching note" value={coach.note} onChange={(note) => patch({ note })} />
+        <Field label="Specialties" value={coach.specialties} onChange={(specialties) => patch({ specialties })} />
+        <Field label="Biography" value={coach.biography} multiline rows={2} wide onChange={(biography) => patch({ biography })} />
+        <Field label="Portrait description (for screen readers)" value={coach.media.alt} wide onChange={(alt) => patch({ media: { ...coach.media, alt } })} />
+        <Toggle label="Show on website" checked={coach.visible} onChange={(visible) => patch({ visible })} />
+      </div>
+    </div>} />;
 }
 
+const photoThumb = (photo: CommunityPhoto) => <span className="ops-grid-thumb">{photo.media.src ? <Image src={photo.media.src} alt="" fill sizes="6rem" unoptimized /> : <Icon>image</Icon>}</span>;
 function CommunityEditor({ items, update }: { items: CommunityPhoto[]; update: (items: CommunityPhoto[]) => void }) {
-  const patch = (id: string, change: Partial<CommunityPhoto>) => update(items.map((item) => item.id === id ? { ...item, ...change } : item));
-  return <div className="ops-card-list">{items.map((photo, index) => <article className="ops-item-card" key={photo.id}><header><div><Thumb media={photo.media} /><span className="ops-item-title"><strong>Photo {index + 1}</strong><span className={`ops-visibility${photo.visible ? "" : " is-hidden"}`}>{photo.visible ? "Visible" : "Hidden"}</span></span></div><div className="ops-item-actions"><button type="button" aria-label={`Move photo ${index + 1} up`} disabled={index === 0} onClick={() => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next); }}>↑</button><button type="button" aria-label={`Move photo ${index + 1} down`} disabled={index === items.length - 1} onClick={() => { const next = [...items]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next); }}>↓</button><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm("Delete this community photo?")) update(items.filter((item) => item.id !== photo.id)); }}>Delete</button></div></header><div className="ops-editor-grid"><Field label="Caption" value={photo.caption} multiline onChange={(caption) => patch(photo.id, { caption })} /><Field label="Image description (alt text)" value={photo.media.alt} onChange={(alt) => patch(photo.id, { media: { ...photo.media, alt } })} /><label className="ops-checkbox"><input type="checkbox" checked={photo.visible} onChange={(event) => patch(photo.id, { visible: event.target.checked })} /> Show on website</label><div className="ops-editor-wide"><MediaPicker label="Community photo" kind="image" media={photo.media} onChange={(media) => media && patch(photo.id, { media })} /></div></div></article>)}<button type="button" className="ops-button ops-button-secondary" onClick={() => update([...items, { id: makeId(), media: { src: "/brand/daily-habit-mark.png", alt: "" }, caption: "", visible: true }])}>+ Add photo</button></div>;
+  return <ListEditor items={items} update={update} itemLabel="photo" addLabel="Add photo" layout="grid" thumb={photoThumb}
+    describe={(photo, index) => ({ title: photo.caption || `Photo ${index + 1}` })}
+    create={() => ({ id: makeId(), media: { src: "/brand/daily-habit-mark.png", alt: "" }, caption: "", visible: true })}
+    renderEditor={(photo, patch) => <div className="ops-item-layout ops-item-layout-photo">
+      <MediaPicker label="Photo" kind="image" media={photo.media} removable={false} onChange={(media) => media && patch({ media })} />
+      <div className="ops-stack">
+        <Field label="Caption" value={photo.caption} onChange={(caption) => patch({ caption })} />
+        <Field label="Description (for screen readers)" value={photo.media.alt} multiline rows={3} onChange={(alt) => patch({ media: { ...photo.media, alt } })} />
+        <Toggle label="Show on website" checked={photo.visible} onChange={(visible) => patch({ visible })} />
+      </div>
+    </div>} />;
 }
 
+const lines = (value: string) => value.split("\n").map((entry) => entry.trim()).filter(Boolean);
 function OfferingEditor({ value, update }: { value: Payloads["offerings"]; update: (value: Payloads["offerings"]) => void }) {
-  const patch = (id: string, change: Partial<Offering>) => update({ ...value, items: value.items.map((item) => item.id === id ? { ...item, ...change } : item) });
-  return <><div className="ops-editor-grid ops-panel-intro"><Field label="Section title" value={value.title} onChange={(title) => update({ ...value, title })} /><Field label="Section description" value={value.description} multiline onChange={(description) => update({ ...value, description })} /><Field label="Pricing note" value={value.note} multiline onChange={(note) => update({ ...value, note })} /></div><div className="ops-card-list">{value.items.map((item, index) => <article className="ops-item-card" key={item.id}><header><div><span className="ops-thumb ops-thumb-icon" aria-hidden="true"><Icon>{item.featured ? "star" : "sell"}</Icon></span><span className="ops-item-title"><strong>{item.name || "New offering"}</strong><span className={`ops-visibility${item.visible ? "" : " is-hidden"}`}>{item.visible ? "Visible" : "Hidden"}</span></span></div><div className="ops-item-actions"><button type="button" aria-label="Move offering up" disabled={index === 0} onClick={() => { const next = [...value.items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update({ ...value, items: next }); }} >↑</button><button type="button" aria-label="Move offering down" disabled={index === value.items.length - 1} onClick={() => { const next = [...value.items]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update({ ...value, items: next }); }}>↓</button><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm(`Delete ${item.name || "this offering"}?`)) update({ ...value, items: value.items.filter((entry) => entry.id !== item.id) }); }}>Delete</button></div></header><div className="ops-editor-grid"><Field label="Offering name" value={item.name} onChange={(name) => patch(item.id, { name })} /><Field label="Badge" value={item.badge} onChange={(badge) => patch(item.id, { badge })} /><Field label="Description" value={item.description} multiline onChange={(description) => patch(item.id, { description })} /><Field label="Price label" value={item.priceLabel} onChange={(priceLabel) => patch(item.id, { priceLabel, priceMinor: null })} hint="Use a short label such as Standard, Guided, or Contact us." /><Field label="Price (PHP)" type="number" value={item.priceMinor === null ? "" : String(item.priceMinor / 100)} onChange={(price) => patch(item.id, { priceMinor: price.trim() ? Math.round(Number(price) * 100) : null, priceLabel: price.trim() ? "" : item.priceLabel })} hint="Optional; leave empty to show the price label." /><Field label="Billing note" value={item.priceNote} onChange={(priceNote) => patch(item.id, { priceNote })} /><Field label="Included features (one per line)" value={item.features.join("\n")} multiline onChange={(features) => patch(item.id, { features: features.split("\n").map((x) => x.trim()).filter(Boolean) })} /><Field label="Not included (one per line)" value={item.exclusions.join("\n")} multiline onChange={(exclusions) => patch(item.id, { exclusions: exclusions.split("\n").map((x) => x.trim()).filter(Boolean) })} /><label className="ops-checkbox"><input type="checkbox" checked={item.featured} onChange={(event) => patch(item.id, { featured: event.target.checked })} /> Mark as featured</label><label className="ops-checkbox"><input type="checkbox" checked={item.visible} onChange={(event) => patch(item.id, { visible: event.target.checked })} /> Show on website</label></div></article>)}<button type="button" className="ops-button ops-button-secondary" onClick={() => update({ ...value, items: [...value.items, { id: makeId(), name: "", description: "", badge: "", priceMinor: null, priceLabel: "Contact us", currency: "PHP", priceNote: "", features: [], exclusions: [], featured: false, visible: true }] })}>+ Add offering</button></div></>;
+  return <div className="ops-stack ops-stack-lg">
+    <details className="ops-collapse">
+      <summary><Icon>tune</Icon>Section text<small>{value.title}</small></summary>
+      <div className="ops-editor-grid"><Field label="Section title" value={value.title} onChange={(title) => update({ ...value, title })} /><Field label="Pricing note" value={value.note} onChange={(note) => update({ ...value, note })} /><Field label="Section description" value={value.description} multiline rows={2} wide onChange={(description) => update({ ...value, description })} /></div>
+    </details>
+    <ListEditor items={value.items} update={(items) => update({ ...value, items })} itemLabel="plan" addLabel="Add plan"
+      thumb={(item) => <span className="ops-thumb ops-thumb-icon" aria-hidden="true"><Icon>{item.featured ? "star" : "sell"}</Icon></span>}
+      describe={(item) => ({ title: item.name, subtitle: item.priceMinor !== null ? `₱${(item.priceMinor / 100).toLocaleString("en-PH")}` : item.priceLabel })}
+      create={() => ({ id: makeId(), name: "", description: "", badge: "", priceMinor: null, priceLabel: "Contact us", currency: "PHP", priceNote: "", features: [], exclusions: [], featured: false, visible: true })}
+      renderEditor={(item, patch) => <div className="ops-editor-grid ops-editor-grid-3">
+        <Field label="Plan name" value={item.name} onChange={(name) => patch({ name })} />
+        <Field label="Price (PHP)" type="number" value={item.priceMinor === null ? "" : String(item.priceMinor / 100)} onChange={(price) => patch({ priceMinor: price.trim() ? Math.round(Number(price) * 100) : null, priceLabel: price.trim() ? "" : item.priceLabel })} hint="Empty shows the label instead" />
+        <Field label="Price label" value={item.priceLabel} onChange={(priceLabel) => patch({ priceLabel, priceMinor: null })} hint="e.g. Standard, Contact us" />
+        <Field label="Badge" value={item.badge} onChange={(badge) => patch({ badge })} />
+        <Field label="Billing note" value={item.priceNote} onChange={(priceNote) => patch({ priceNote })} />
+        <div className="ops-toggles"><Toggle label="Featured" checked={item.featured} onChange={(featured) => patch({ featured })} /><Toggle label="Show on website" checked={item.visible} onChange={(visible) => patch({ visible })} /></div>
+        <Field label="Description" value={item.description} multiline rows={2} wide onChange={(description) => patch({ description })} />
+        <Field label="Included (one per line)" value={item.features.join("\n")} multiline rows={5} onChange={(features) => patch({ features: lines(features) })} />
+        <Field label="Not included (one per line)" value={item.exclusions.join("\n")} multiline rows={5} onChange={(exclusions) => patch({ exclusions: lines(exclusions) })} />
+      </div>} />
+  </div>;
 }
 
-function ExperiencePhotoEditor({ items, update }: { items: ExperiencePhoto[]; update: (items: ExperiencePhoto[]) => void }) {
-  return <div className="ops-card-list">{items.map((item, index) => <article className="ops-item-card" key={item.id}><header><div><Thumb media={item.media} /><span className="ops-item-title"><strong>{item.title || `Gym photo ${index + 1}`}</strong><span className={`ops-visibility${item.visible ? "" : " is-hidden"}`}>{item.visible ? "Visible" : "Hidden"}</span></span></div><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm("Remove this gym experience card?")) update(items.filter((entry) => entry.id !== item.id)); }}>Delete</button></header><div className="ops-editor-grid"><Field label="Card heading" value={item.title} onChange={(title) => update(items.map((entry) => entry.id === item.id ? { ...entry, title } : entry))} /><Field label="Card description" value={item.description} multiline onChange={(description) => update(items.map((entry) => entry.id === item.id ? { ...entry, description } : entry))} /><label className="ops-checkbox"><input type="checkbox" checked={item.visible} onChange={(event) => update(items.map((entry) => entry.id === item.id ? { ...entry, visible: event.target.checked } : entry))} /> Show on website</label><Field label="Photo description" value={item.media.alt} onChange={(alt) => update(items.map((entry) => entry.id === item.id ? { ...entry, media: { ...entry.media, alt } } : entry))} /><div className="ops-editor-wide"><MediaPicker label="Gym experience picture" kind="image" media={item.media} onChange={(media) => media && update(items.map((entry) => entry.id === item.id ? { ...entry, media } : entry))} /></div></div></article>)}<button type="button" className="ops-button ops-button-secondary" disabled={items.length >= 12} onClick={() => update([...items, { id: makeId(), title: "Gym experience", description: "", media: { src: "/brand/daily-habit-mark.png", alt: "" }, visible: true }])}>+ Add gym photo</button></div>;
-}
-
+const settingsTabs = [
+  { id: "contact", label: "Contact & hours", icon: "call" },
+  { id: "photos", label: "Gym photos", icon: "photo_camera" },
+  { id: "faq", label: "FAQ", icon: "help" },
+] as const;
 function SettingsEditor({ value, update }: { value: SettingsData; update: (value: SettingsData) => void }) {
-  return <><div className="ops-editor-grid"><Field label="Address" value={value.address} multiline onChange={(address) => update({ ...value, address })} /><Field label="Location description" value={value.addressCopy} multiline onChange={(addressCopy) => update({ ...value, addressCopy })} /><Field label="Nearby landmarks (one per line)" value={value.landmarks.join("\n")} multiline onChange={(landmarks) => update({ ...value, landmarks: landmarks.split("\n").map((item) => item.trim()).filter(Boolean) })} /><Field label="Operating hours" value={value.hours} multiline onChange={(hours) => update({ ...value, hours })} /><Field label="Phone" value={value.phone} type="tel" onChange={(phone) => update({ ...value, phone })} /><Field label="Email" value={value.email} type="email" onChange={(email) => update({ ...value, email })} /><Field label="Facebook page" value={value.facebook} type="url" onChange={(facebook) => update({ ...value, facebook })} /><Field label="Instagram page" value={value.instagram} type="url" onChange={(instagram) => update({ ...value, instagram })} /><Field label="Directions link" value={value.mapDirectionsUrl} type="url" onChange={(mapDirectionsUrl) => update({ ...value, mapDirectionsUrl })} hint="Leave empty to use Google Maps search for the address." /><Field label="Gym experience heading" value={value.experienceTitle} onChange={(experienceTitle) => update({ ...value, experienceTitle })} /><Field label="Gym experience description" value={value.experienceDescription} multiline onChange={(experienceDescription) => update({ ...value, experienceDescription })} /></div><h3 className="ops-subheading">Gym experience photos</h3><ExperiencePhotoEditor items={value.experiencePhotos} update={(experiencePhotos) => update({ ...value, experiencePhotos })} /><h3 className="ops-subheading">Frequently asked questions</h3><div className="ops-card-list">{value.faq.map((item, index) => <article className="ops-item-card" key={item.id}><header><strong>Question {index + 1}</strong><button type="button" className="ops-delete-button" onClick={() => { if (window.confirm("Delete this FAQ?")) update({ ...value, faq: value.faq.filter((entry) => entry.id !== item.id) }); }}>Delete</button></header><div className="ops-editor-grid"><Field label="Question" value={item.question} onChange={(question) => update({ ...value, faq: value.faq.map((entry) => entry.id === item.id ? { ...entry, question } : entry) })} /><Field label="Answer" value={item.answer} multiline onChange={(answer) => update({ ...value, faq: value.faq.map((entry) => entry.id === item.id ? { ...entry, answer } : entry) })} /></div></article>)}<button type="button" className="ops-button ops-button-secondary" onClick={() => update({ ...value, faq: [...value.faq, { id: makeId(), question: "", answer: "" }] })}>+ Add FAQ</button></div></>;
+  const [tab, setTab] = useState<(typeof settingsTabs)[number]["id"]>("contact");
+  return <div className="ops-stack ops-stack-lg">
+    <div className="ops-tabs" role="tablist" aria-label="Website settings">
+      {settingsTabs.map((item) => <button type="button" role="tab" key={item.id} aria-selected={tab === item.id} className={tab === item.id ? "is-active" : ""} onClick={() => setTab(item.id)}><Icon>{item.icon}</Icon>{item.label}</button>)}
+    </div>
+    {tab === "contact" ? <div className="ops-settings-grid">
+      <fieldset className="ops-fieldset"><legend>Reach us</legend>
+        <Field label="Phone" value={value.phone} type="tel" onChange={(phone) => update({ ...value, phone })} />
+        <Field label="Email" value={value.email} type="email" onChange={(email) => update({ ...value, email })} />
+        <Field label="Facebook page" value={value.facebook} type="url" onChange={(facebook) => update({ ...value, facebook })} />
+        <Field label="Instagram page" value={value.instagram} type="url" onChange={(instagram) => update({ ...value, instagram })} />
+      </fieldset>
+      <fieldset className="ops-fieldset"><legend>Visit</legend>
+        <Field label="Operating hours" value={value.hours} onChange={(hours) => update({ ...value, hours })} />
+        <Field label="Address" value={value.address} multiline rows={2} onChange={(address) => update({ ...value, address })} />
+        <Field label="Nearby landmarks (one per line)" value={value.landmarks.join("\n")} multiline rows={3} onChange={(landmarks) => update({ ...value, landmarks: lines(landmarks) })} />
+        <Field label="Directions link" value={value.mapDirectionsUrl} type="url" onChange={(mapDirectionsUrl) => update({ ...value, mapDirectionsUrl })} hint="Empty uses a Google Maps search for the address." />
+        <Field label="Location description" value={value.addressCopy} multiline rows={2} onChange={(addressCopy) => update({ ...value, addressCopy })} />
+      </fieldset>
+    </div> : null}
+    {tab === "photos" ? <>
+      <div className="ops-editor-grid"><Field label="Section heading" value={value.experienceTitle} onChange={(experienceTitle) => update({ ...value, experienceTitle })} /><Field label="Section description" value={value.experienceDescription} onChange={(experienceDescription) => update({ ...value, experienceDescription })} /></div>
+      <ListEditor items={value.experiencePhotos} update={(experiencePhotos) => update({ ...value, experiencePhotos })} itemLabel="gym photo" addLabel="Add photo" max={12}
+        thumb={(item) => <Thumb media={item.media} />} describe={(item, index) => ({ title: item.title || `Gym photo ${index + 1}` })}
+        create={() => ({ id: makeId(), title: "Gym experience", description: "", media: { src: "/brand/daily-habit-mark.png", alt: "" }, visible: true })}
+        renderEditor={(item, patch) => <div className="ops-item-layout">
+          <MediaPicker label="Photo" kind="image" media={item.media} removable={false} onChange={(media) => media && patch({ media })} />
+          <div className="ops-editor-grid">
+            <Field label="Heading" value={item.title} wide onChange={(title) => patch({ title })} />
+            <Field label="Description" value={item.description} multiline rows={3} wide onChange={(description) => patch({ description })} />
+            <Field label="Photo description (for screen readers)" value={item.media.alt} wide onChange={(alt) => patch({ media: { ...item.media, alt } })} />
+            <Toggle label="Show on website" checked={item.visible} onChange={(visible) => patch({ visible })} />
+          </div>
+        </div>} />
+    </> : null}
+    {tab === "faq" ? <ListEditor items={value.faq} update={(faq) => update({ ...value, faq })} itemLabel="question" addLabel="Add question"
+      describe={(item, index) => ({ title: item.question || `Question ${index + 1}` })}
+      create={() => ({ id: makeId(), question: "", answer: "" })}
+      renderEditor={(item, patch) => <div className="ops-stack">
+        <Field label="Question" value={item.question} onChange={(question) => patch({ question })} />
+        <Field label="Answer" value={item.answer} multiline rows={6} onChange={(answer) => patch({ answer })} />
+      </div>} /> : null}
+  </div>;
 }
 
 function InquiriesPanel({ onNewCount, sheetsUrl }: { onNewCount: (count: number) => void; sheetsUrl: string }) {
@@ -176,7 +320,12 @@ export function OpsConsole({ ownerEmail, sheetsUrl }: { ownerEmail: string; shee
   const { documents, setDocuments, readiness, loading, loadError, reload } = useOpsDocs();
   const [section, setSection] = useState<Section>("overview"); const [dirty, setDirty] = useState<Set<Collection>>(new Set()); const [saving, setSaving] = useState(false); const [notice, setNotice] = useState(""); const [saveError, setSaveError] = useState(""); const [newLeadCount, setNewLeadCount] = useState(0);
   useEffect(() => { if (dirty.size === 0) return; const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; }; window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [dirty]);
+  const [recentLeads, setRecentLeads] = useState<Lead[] | null>(null);
   useEffect(() => { void fetch("/api/ops/leads?summary=1", { cache: "no-store" }).then(async (response) => { if (response.ok) { const body = await response.json() as { newCount?: number }; setNewLeadCount(body.newCount ?? 0); } }).catch(() => undefined); }, []);
+  useEffect(() => {
+    if (section !== "overview") return;
+    void fetch("/api/ops/leads", { cache: "no-store" }).then(async (response) => { const body = await response.json() as { leads?: Lead[] }; setRecentLeads(response.ok ? [...(body.leads ?? [])].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).slice(0, 6) : []); }).catch(() => setRecentLeads([]));
+  }, [section]);
   const update = useCallback(<K extends Collection,>(key: K, transform: (value: Payloads[K]) => Payloads[K]) => {
     setDocuments((current) => {
       const document = current?.[key];
@@ -224,24 +373,37 @@ export function OpsConsole({ ownerEmail, sheetsUrl }: { ownerEmail: string; shee
       community: documents?.community ? `${documents.community.payload.items.filter((item) => item.visible).length} photos` : undefined,
       offerings: documents?.offerings ? `${documents.offerings.payload.items.filter((item) => item.visible).length} plans` : undefined,
     };
+    const stats = [
+      { id: "coaches" as Section, label: "Coaches live", value: documents?.coaches?.payload.items.filter((item) => item.visible).length },
+      { id: "community" as Section, label: "Gallery photos", value: documents?.community?.payload.items.filter((item) => item.visible).length },
+      { id: "offerings" as Section, label: "Plans", value: documents?.offerings?.payload.items.filter((item) => item.visible).length },
+      { id: "settings" as Section, label: "FAQ answers", value: documents?.settings?.payload.faq.length },
+    ];
     activeContent = <div className="ops-overview">
-      <article className="ops-overview-count">
-        <span className="ops-eyebrow">Follow up</span>
-        <strong>{newLeadCount}</strong>
-        <p>{newLeadCount === 1 ? "new inquiry" : "new inquiries"}</p>
-        <button type="button" className="ops-button ops-button-primary" onClick={() => navigate("inquiries")}>Open inquiries<Icon>arrow_forward</Icon></button>
-      </article>
-      <div className="ops-overview-links">
+      <button type="button" className="ops-overview-count" onClick={() => navigate("inquiries")}>
+        <span><strong>{newLeadCount}</strong>{newLeadCount === 1 ? "new inquiry" : "new inquiries"}</span>
+        <span className="ops-overview-cta">Open inquiries<Icon>arrow_forward</Icon></span>
+      </button>
+      {stats.map((stat) => <button type="button" key={stat.label} className="ops-stat" onClick={() => navigate(stat.id)}><strong>{stat.value ?? "–"}</strong><span>{stat.label}</span></button>)}
+      <section className="ops-overview-recent" aria-labelledby="ops-recent-title">
+        <header><h2 id="ops-recent-title">Latest inquiries</h2><button type="button" className="ops-text-button" onClick={() => navigate("inquiries")}>See all</button></header>
+        {recentLeads === null ? <p className="ops-empty">Loading…</p> : recentLeads.length === 0 ? <p className="ops-empty">No inquiries yet.</p> : <ul>{recentLeads.map((lead) => <li key={lead.leadId}>
+          <span className="ops-avatar" aria-hidden="true">{lead.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?"}</span>
+          <span className="ops-recent-text"><b>{lead.name}</b><small>{lead.fitnessGoal || lead.email}</small></span>
+          <time dateTime={lead.submittedAt}>{new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" }).format(new Date(lead.submittedAt))}</time>
+          <span className={`ops-status ops-status-${lead.staffStatus}`}>{lead.staffStatus.replaceAll("-", " ")}</span>
+        </li>)}</ul>}
+      </section>
+      <nav className="ops-overview-links" aria-label="Edit website sections">
         {navigation.filter((item) => !["overview", "inquiries"].includes(item.id)).map((item, index) => {
           const media = tileMedia[item.id];
           return <button type="button" key={item.id} className={media?.src ? "has-media" : ""} style={{ "--i": index } as CSSProperties} onClick={() => navigate(item.id)}>
-            {media?.src ? <Image src={media.src} alt="" fill sizes="(max-width: 640px) 100vw, 25vw" unoptimized /> : null}
+            {media?.src ? <Image src={media.src} alt="" fill sizes="(max-width: 640px) 50vw, 12rem" unoptimized /> : null}
             <Icon>{item.icon}</Icon>
             <span><b>{item.label}</b><small>{tileCount[item.id] ?? item.blurb}</small></span>
-            <Icon>arrow_forward</Icon>
           </button>;
         })}
-      </div>
+      </nav>
     </div>;
   }
   if (section === "inquiries") activeContent = <InquiriesPanel onNewCount={setNewLeadCount} sheetsUrl={sheetsUrl} />;
@@ -249,5 +411,32 @@ export function OpsConsole({ ownerEmail, sheetsUrl }: { ownerEmail: string; shee
   const sectionReady = collection ? Boolean(documents?.[collection]) : true;
   const hasSetupIssues = Boolean(readiness && (readiness.missing.length || readiness.invalid.length));
   const incompleteDescription = readiness ? [readiness.missing.length ? `Missing: ${readiness.missing.join(", ")}.` : "", readiness.invalid.length ? `Invalid: ${readiness.invalid.join(", ")}.` : ""].filter(Boolean).join(" ") : "";
-  return <div className="ops-frame"><aside className="ops-sidebar"><a href="/ops" className="ops-brand"><Image src="/brand/daily-habit-mark.png" width={42} height={42} alt="" /><span><b>Daily Habit</b><small>Owner</small></span></a><nav aria-label="Owner operations">{navigation.map((item) => <button type="button" key={item.id} className={section === item.id ? "is-active" : ""} onClick={() => navigate(item.id)}><Icon>{item.icon}</Icon>{item.label}{item.id === "inquiries" && newLeadCount > 0 ? <span className="ops-nav-count">{newLeadCount}</span> : null}</button>)}</nav><div className="ops-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><Icon>open_in_new</Icon>View website</a><button type="button" onClick={() => void logout()}><Icon>logout</Icon>Sign out</button></div></aside><main className="ops-main"><header className="ops-topbar"><span className="ops-status-dot" aria-hidden="true" /><span className="ops-owner-email">Signed in as <b>{ownerEmail}</b></span></header><div className="ops-content"><div className="ops-page-heading"><div><span className="ops-eyebrow">{section === "overview" ? null : <b>{String(navigation.findIndex((item) => item.id === section)).padStart(2, "0")}</b>}Owner workspace</span><h1>{navLabel}</h1><p>{navigation.find((item) => item.id === section)?.blurb}</p></div>{section === "overview" ? <a className="ops-button ops-button-secondary" href="/" target="_blank" rel="noreferrer">View website<Icon>north_east</Icon></a> : null}</div>{loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{loadError}</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}{hasSetupIssues ? <div className="ops-alert ops-alert-error" role="status"><span>Some website sections need setup. {incompleteDescription} The dashboard and inquiries are still available. Your developer can finish setup with <code>npm run db:migrate</code> and <code>npm run ops:seed</code>.</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}{readiness && !readiness.publishingEnabled ? <div className="ops-alert" role="status"><span>Website publishing is disabled. Saved edits will not appear publicly until setup is validated and the developer enables database publishing.</span></div> : null}{loading ? <div className="ops-empty">Loading website content…</div> : null}{collection && !sectionReady && !loading && !loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{readiness?.invalid.includes(collection) ? "This section has saved content that needs repair." : "This section has not been initialized."} Ask your developer to run the documented content setup, then reload.</span></div> : null}{documents && (activeContent || section === "overview" || section === "inquiries") ? <section className={`ops-panel ops-panel-${section}`} key={section} aria-label={navLabel}>{activeContent}</section> : null}{saveError ? <p className="ops-form-error" role="alert">{saveError}</p> : null}{collection && sectionReady ? <div className={`ops-savebar${dirty.has(collection) ? " is-dirty" : ""}`}><span role="status">{saving ? "Saving…" : dirty.has(collection) ? "Unsaved changes" : notice || "All changes saved"}</span><button type="button" className="ops-button ops-button-primary" disabled={saving || !dirty.has(collection)} onClick={() => void save(collection)}>{saving ? "Saving…" : "Save changes"}</button></div> : notice ? <p className="ops-save-success" role="status">{notice}</p> : null}</div></main></div>;
+  const saveControl = collection && sectionReady ? <div className={`ops-savebar${dirty.has(collection) ? " is-dirty" : ""}`}><span role="status">{saving ? "Saving…" : dirty.has(collection) ? "Unsaved changes" : notice || "All changes saved"}</span><button type="button" className="ops-button ops-button-primary" disabled={saving || !dirty.has(collection)} onClick={() => void save(collection)}><Icon>check</Icon>{saving ? "Saving…" : "Save"}</button></div> : null;
+  return <div className="ops-frame">
+    <aside className="ops-sidebar">
+      <a href="/ops" className="ops-brand"><Image src="/brand/daily-habit-mark.png" width={36} height={36} alt="" /><span><b>Daily Habit</b><small>Owner</small></span></a>
+      <nav aria-label="Owner operations">{navigation.map((item) => <button type="button" key={item.id} className={section === item.id ? "is-active" : ""} aria-current={section === item.id ? "page" : undefined} onClick={() => navigate(item.id)} title={item.label}><Icon>{item.icon}</Icon><span className="ops-nav-label">{item.label}</span>{item.id === "inquiries" && newLeadCount > 0 ? <span className="ops-nav-count">{newLeadCount}</span> : null}</button>)}</nav>
+      <div className="ops-sidebar-bottom">
+        <span className="ops-owner-email" title={ownerEmail}><span className="ops-status-dot" aria-hidden="true" /><span className="ops-nav-label">{ownerEmail}</span></span>
+        <a href="/" target="_blank" rel="noreferrer" title="View website"><Icon>open_in_new</Icon><span className="ops-nav-label">View website</span></a>
+        <button type="button" onClick={() => void logout()} title="Sign out"><Icon>logout</Icon><span className="ops-nav-label">Sign out</span></button>
+      </div>
+    </aside>
+    <main className="ops-main">
+      <header className="ops-topbar">
+        <div className="ops-topbar-title"><h1>{navLabel}</h1><p>{navigation.find((item) => item.id === section)?.blurb}</p></div>
+        {saveControl ?? (section === "overview" ? <a className="ops-button ops-button-secondary ops-button-sm" href="/" target="_blank" rel="noreferrer">View website<Icon>north_east</Icon></a> : null)}
+      </header>
+      <div className="ops-content">
+        {loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{loadError}</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}
+        {hasSetupIssues ? <div className="ops-alert ops-alert-error" role="status"><span>Some website sections need setup. {incompleteDescription} The dashboard and inquiries are still available. Your developer can finish setup with <code>npm run db:migrate</code> and <code>npm run ops:seed</code>.</span><button type="button" className="ops-text-button" onClick={() => void reload()}>Try again</button></div> : null}
+        {readiness && !readiness.publishingEnabled ? <div className="ops-alert" role="status"><span>Website publishing is off. Saved edits won’t appear publicly until your developer turns it on.</span></div> : null}
+        {loading ? <div className="ops-empty">Loading website content…</div> : null}
+        {collection && !sectionReady && !loading && !loadError ? <div className="ops-alert ops-alert-error" role="alert"><span>{readiness?.invalid.includes(collection) ? "This section has saved content that needs repair." : "This section has not been initialized."} Ask your developer to run the documented content setup, then reload.</span></div> : null}
+        {saveError ? <p className="ops-form-error" role="alert">{saveError}</p> : null}
+        {documents && (activeContent || section === "overview" || section === "inquiries") ? <section className={`ops-panel ops-panel-${section}`} key={section} aria-label={navLabel}>{activeContent}</section> : null}
+        {!saveControl && notice ? <p className="ops-save-success" role="status">{notice}</p> : null}
+      </div>
+    </main>
+  </div>;
 }
