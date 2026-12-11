@@ -26,7 +26,7 @@ Secondary audiences include casual local members and more experienced lifters lo
 - Testimonials or other social proof when supplied.
 - FAQ, location, hours, contact details, and social links.
 - Lead form collecting contact and intent information.
-- Google Sheet persistence.
+- Google Sheet persistence, with a private `/ops` workspace for the head coach to manage website content and inquiries.
 - Immediate confirmation page state and automated email to the lead.
 - Daily coach digest email.
 
@@ -88,19 +88,17 @@ The supplied Facebook page is a reference link, not an authoritative source for 
 
 ## Constraints
 
-- The repository starts with no application code or existing conventions.
-- Google Sheets is the v1 system of record; no separate database is planned.
+- The repository is a Next.js application with existing content, Google Sheets inquiries, and Resend email.
+- Google Sheets remains the inquiry system of record. Neon stores owner-managed website content and authentication records.
 - Credentials and personal lead data must remain server-side and private.
 - The design must work well on mobile because social traffic is expected.
-- Coach-provided media arrives later, so the page must support temporary approved placeholders.
-- Final visual styling must remain adaptable until the mockup is provided.
+- Coach-provided media and approved business information must replace sample content before production use.
 - Vercel cron uses UTC and may have plan-specific timing behavior.
 
 ## Out of scope for v1
 
 - Online payment or membership checkout.
-- Member accounts, attendance, progress tracking, or subscriptions.
-- Admin dashboard or CMS.
+- Member accounts, attendance, payments, analytics dashboards, or staff permission management.
 - Automated sales/chat workflows.
 - Medical or detailed fitness assessments.
 - Scraping or reusing unapproved Facebook media.

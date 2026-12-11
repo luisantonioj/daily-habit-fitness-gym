@@ -24,6 +24,8 @@ test("landing page opens on the full-screen video and exposes the visitor flow",
 });
 
 test("navbar stays hidden through 24 pixels, reveals at 25, and hides at the top", async ({ page }) => {
+  // Laptop/desktop screens snap between sections, so check pixel thresholds on a phone-sized screen.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const header = page.locator(".stitch-header");
 
@@ -94,14 +96,15 @@ test("light theme keeps the video hero black and lower-page colors readable", as
   await page.addInitScript(() => window.localStorage.setItem("daily-habit-theme", "light"));
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator(".stitch-hero-video")).toHaveAttribute("src", DESKTOP_VIDEO);
 
   const themeSnapshot = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
     const read = (name: string) => root.getPropertyValue(name).trim().toLowerCase();
     const contrastSamples = [
       [".stitch-eyebrow", ".stitch-benefits"],
-      [".stitch-card-copy p", ".stitch-benefit-card"],
-      [".stitch-membership-card > p", ".stitch-membership-card"],
+      [".dh-benefit-tag", ".stitch-benefit-card"],
+      [".stitch-membership-card li", ".stitch-membership-card"],
       [".stitch-registration .field-group label", ".stitch-registration .lead-form"],
       [".stitch-footer-links a", ".stitch-footer"],
     ];
@@ -152,7 +155,7 @@ test("light theme keeps the video hero black and lower-page colors readable", as
 
   expect(themeSnapshot.tokens).toMatchObject({
     page: "#f3f0e9",
-    surface: "#fff",
+    surface: "#ffffff",
     secondary: "#526066",
     accent: "#f3e700",
     accentText: "#5d6200",
@@ -288,7 +291,49 @@ test("sample sections, FAQ, registration, and responsive navbar controls remain 
 });
 
 test("landing page has no detected axe violations", async ({ page }) => {
+  // Reduced motion shows scroll-revealed content immediately, so axe never samples a half-faded element.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
+});
+
+test("laptop and desktop sections fill the screen and snap one at a time", async ({ page }) => {
+  for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const layout = await page.evaluate(() => ({
+      snapType: getComputedStyle(document.documentElement).scrollSnapType,
+      sections: Array.from(document.querySelectorAll<HTMLElement>(".dh-snap")).map((section) => ({
+        id: section.id,
+        height: section.getBoundingClientRect().height,
+        align: getComputedStyle(section).scrollSnapAlign,
+      })),
+    }));
+    expect(layout.snapType, `snap type at ${width}x${height}`).toBe("y mandatory");
+    expect(layout.sections.length).toBe(9);
+    for (const section of layout.sections) {
+      expect(section.height, `${section.id} height at ${width}x${height}`).toBe(height);
+      expect(section.align).toBe("start");
+    }
+  }
+});
+
+test("phones and tablets scroll freely with natural section heights", async ({ page }) => {
+  for (const [width, height] of [[390, 844], [820, 1180]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType)).toBe("none");
+  }
+});
+
+test("section content fades in as it scrolls into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const card = page.locator(".stitch-benefit-card").first();
+  await expect(page.locator("html")).toHaveClass(/has-reveal/);
+  await expect(card).not.toHaveClass(/is-revealed/);
+  await card.scrollIntoViewIfNeeded();
+  await expect(card).toHaveClass(/is-revealed/);
+  await expect(card).toHaveCSS("opacity", "1");
 });

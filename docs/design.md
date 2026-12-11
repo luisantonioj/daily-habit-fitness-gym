@@ -2,7 +2,7 @@
 
 ## Design direction
 
-Use the supplied Stitch reference as the exact layout and interaction source: a confident, energetic, editorial gym landing page with bold athletic typography, dark surfaces, high-contrast yellow actions, compact information cards, generous spacing, and a welcoming tone for beginners. The sample content is intentionally copied into the current build as temporary official-site content at the owner's request, including its claims, names, metrics, rates/placeholders, testimonials, amenities, contact details, and remote mock imagery. No additional facts should be invented beyond the sample.
+Use the refreshed landing page from the current `main` integration as the layout and interaction baseline: a full-screen responsive video hero, floating brand bar, navbar revealed after scrolling, editorial gym typography, dark surfaces, yellow actions, and a welcoming tone for beginners. The owner workspace follows the same palette but keeps a compact, form-first layout. Treat the sample content as temporary official-site content and do not invent additional facts.
 
 Use the sample's remote media URLs for this adaptation. The coach must verify image availability, rights, accuracy, and final production suitability before launch. Do not make the visitor feel that they must already be fit to belong.
 
@@ -62,7 +62,7 @@ Approved local brand assets are stored at `public/brand/daily-habit-logo.png` fo
 ## Page structure
 
 1. **Header** — logo/name, section links, and a high-visibility registration CTA.
-2. **Hero** — clear beginner-friendly promise, primary CTA, supporting proof point, and approved hero media.
+2. **Hero** — full-screen responsive video with a floating brand bar and registration CTA. Keep the hero free of visible heading/paragraph overlays; use a screen-reader-only page heading. At 640px, load the matching mobile or desktop video, use desktop as the mobile fallback, and show a poster or bundled photo if playback is unavailable or reduced motion is enabled.
 3. **Why Daily Habit** — three to four benefits focused on support, consistency, practical access, and community.
 4. **Training environment** — equipment, facilities, coaching, or programs using only confirmed facts.
 5. **Media gallery** — approved photos and video with responsive crops and poster images.
@@ -76,7 +76,7 @@ Approved local brand assets are stored at `public/brand/daily-habit-logo.png` fo
 ## Component expectations
 
 - `SiteHeader`: responsive navigation with an accessible menu button on small screens, the supplied mark/full lockup, and a dark/light theme toggle.
-- `HeroSection`: one primary action and one optional secondary action.
+- `HeroSection`: responsive, control-free video hero, floating brand bar, poster fallback, and accessible hidden page heading.
 - `BenefitGrid`: short, scannable benefit cards with simple icon or text treatment.
 - `FacilitySection`: factual content paired with media.
 - `MediaGallery`: responsive image grid and optional video card.
@@ -86,6 +86,12 @@ Approved local brand assets are stored at `public/brand/daily-habit-logo.png` fo
 - `VisitSection`: practical visit details and directions CTA.
 - `LeadForm`: labeled fields, inline errors, loading state, success state, and retryable failure state.
 - `SiteFooter`: policy and contact links.
+- `OpsLayout`: compact owner navigation and restrained use of the existing dark/light tokens.
+- `OpsEditor`: visible field labels, saved/error feedback, compact previews, and destructive-action confirmation.
+
+## Owner operations
+
+The private `/ops` area uses the same theme variables, typefaces, focus rings, and accent colors as the public site. Prefer dense, direct forms and readable tables over hero artwork or marketing-sized type. On small screens, navigation collapses to a compact menu and inquiry rows become stacked cards. Always show save progress and errors beside the relevant action. The owner can preview media and save changes immediately; do not add an unpublished draft workflow.
 
 ## Responsive behavior
 
@@ -101,6 +107,14 @@ Approved local brand assets are stored at `public/brand/daily-habit-logo.png` fo
 - Keep the mobile header controls reachable; collapse the CTA to an icon at narrow phone widths, keep the menu open state within the viewport, and use at least 44px touch targets.
 - Keep tablet landscape navigation in the accessible menu until the full navigation fits; show the full navigation and coach status chip only on wide laptop layouts.
 - Use two membership columns at tablet landscape widths and three columns only when laptop content remains readable.
+
+## Section layout and scrolling
+
+- Lead with photos and short labels. Long descriptions stay in the content model but are not shown on the landing page; FAQ answers stay behind their disclosures.
+- On laptops and desktops (at least 1024px wide and 640px tall), every landing section fills the screen and the page snaps one section at a time (`scroll-snap-type: y mandatory`, `scroll-snap-stop: always`). Each section's content must fit inside the screen at 1280×720 and 1366×768 without being cut off.
+- Phones and tablets scroll freely. Rows of photos (training floor, coaches, testimonials, membership tiers on narrow screens) become horizontal swipe rows that show part of the next card.
+- Section content fades and rises into place once as it scrolls into view (`ScrollEffects` adds `has-reveal` to `<html>`; elements opt in with `data-reveal`). Content stays visible without JavaScript and with reduced motion.
+- Desktop hover interactions are supplementary: training-floor photos expand on hover or focus, and coach quotes appear on hover or focus. Touch screens show that content without hovering.
 
 ## Interaction states
 
@@ -122,7 +136,7 @@ The lead form must preserve entered values after recoverable errors and prevent 
 - Preserve the sample's remote assets for the temporary adaptation and keep their source URLs centralized.
 - Confirm remote image availability and usage permission before production publication.
 - Provide responsive crops or object-position guidance for hero images.
-- Provide poster images, captions, and a text alternative for video.
+- Provide poster images, gallery captions, and a text alternative for video. The hero has no visible playback controls or overlay copy; respect reduced-motion preferences by displaying the poster.
 - Use descriptive alt text for informative images and empty alt text for decorative images.
 - Compress images and use modern formats where supported.
 - Do not autoplay video with sound.
@@ -153,3 +167,14 @@ The lead form must preserve entered values after recoverable errors and prevent 
 ## Final visual/content approval gate
 
 The exact sample adaptation is intentionally visible in the current build, but it is not evidence that the sample facts are true for Daily Habit. Before launch, review the centralized content model against the coach-approved source of truth. Confirm every visible claim, metric, person/name, price or tier placeholder, testimonial and permission, service, amenity, address, hour, contact detail, certification statement, and remote image URL. Replace approved media with local coach-owned assets when available while preserving informative alt text, poster/caption support, and the same responsive composition.
+
+## Owner operations UI
+
+`/ops` and `/ops/login` use the same palette, Lexend headings, numbered eyebrows and rounded photo frames as the public page. Styles live in `app/ops/ops.css`, loaded only by the `/ops` layout.
+
+- **Overview:** a yellow follow-up card with the new-inquiry count, plus photo tiles for each editor, using the current hero poster, first coach, first community photo and first gym photo.
+- **Editors:** item cards show a thumbnail and a visible/hidden dot. A sticky save bar shows unsaved changes and holds **Save changes**.
+- **Inquiries:** status pills are colour-coded and names get initials avatars. Below 720px each row becomes a card, and the details panel opens as a bottom sheet.
+- **Navigation:** a full sidebar above 1100px, an icon rail from 721px to 1100px, and a sticky top bar with scrolling pill tabs on phones.
+- **Sign in:** a photo panel sits beside the form, and stacks above it below 900px.
+- **Motion:** short fade-and-rise when sections and tiles enter. Reduced-motion settings turn all of it off.
