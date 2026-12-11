@@ -74,6 +74,9 @@ export function HeroSection() {
         playsInline
         preload="auto"
       />
+      <a className="dh-scroll-cue" href="#benefits" aria-label="Scroll to the next section">
+        <span className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>
+      </a>
     </section>
   );
 }

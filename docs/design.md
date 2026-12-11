@@ -102,6 +102,14 @@ Approved local brand assets are stored at `public/brand/daily-habit-logo.png` fo
 - Keep tablet landscape navigation in the accessible menu until the full navigation fits; show the full navigation and coach status chip only on wide laptop layouts.
 - Use two membership columns at tablet landscape widths and three columns only when laptop content remains readable.
 
+## Section layout and scrolling
+
+- Lead with photos and short labels. Long descriptions stay in the content model but are not shown on the landing page; FAQ answers stay behind their disclosures.
+- On laptops and desktops (at least 1024px wide and 640px tall), every landing section fills the screen and the page snaps one section at a time (`scroll-snap-type: y mandatory`, `scroll-snap-stop: always`). Each section's content must fit inside the screen at 1280×720 and 1366×768 without being cut off.
+- Phones and tablets scroll freely. Rows of photos (training floor, coaches, testimonials, membership tiers on narrow screens) become horizontal swipe rows that show part of the next card.
+- Section content fades and rises into place once as it scrolls into view (`ScrollEffects` adds `has-reveal` to `<html>`; elements opt in with `data-reveal`). Content stays visible without JavaScript and with reduced motion.
+- Desktop hover interactions are supplementary: training-floor photos expand on hover or focus, and coach quotes appear on hover or focus. Touch screens show that content without hovering.
+
 ## Interaction states
 
 Every interactive component must define:

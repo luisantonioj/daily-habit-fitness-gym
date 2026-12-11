@@ -4,6 +4,8 @@ import AxeBuilder from "@axe-core/playwright";
 for (const width of [390, 900, 1280]) {
   test(`gallery and original viewer work at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    // Reduced motion keeps thumbnails still while the test measures and clicks them.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const gallery = page.getByRole("region", { name: "Gym photo gallery" });
     const photos = gallery.getByRole("button", { name: /View photo/ });
@@ -15,12 +17,24 @@ for (const width of [390, 900, 1280]) {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     }));
-    expect(new Set(boxes.map((box) => box.y)).size).toBe(2);
-    expect(new Set(boxes.map((box) => box.x)).size).toBe(count / 2);
-    for (const box of boxes) {
-      expect(box.width).toBeCloseTo(boxes[0].width, 0);
-      expect(box.height).toBeCloseTo(boxes[0].height, 0);
-      expect(box.width / box.height).toBeCloseTo(4 / 3, 1);
+    if (width < 640) {
+      // Phones: a 2 × 2 grid of square photos.
+      expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(2);
+      expect(new Set(boxes.map((box) => Math.round(box.x))).size).toBe(2);
+    } else if (width < 1024) {
+      // Tablets: one row of four square photos.
+      expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1);
+    } else {
+      // Laptops and desktops: a two-row mosaic led by one large photo.
+      expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(2);
+      expect(boxes[0].height).toBeGreaterThan(boxes[1].height * 1.8);
+      expect(boxes[0].width).toBeGreaterThan(boxes[1].width * 1.8);
+    }
+    if (width < 1024) {
+      for (const box of boxes) {
+        expect(box.width).toBeCloseTo(boxes[0].width, 0);
+        expect(box.width / box.height).toBeCloseTo(1, 1);
+      }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await gallery.screenshot({ path: `test-results/gallery-${width}-dark.png` });
@@ -75,9 +89,13 @@ for (const width of [390, 900, 1280]) {
 }
 
 test("viewer recovers from an image failure without changing the gallery page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  // Wait for hydration (the scroll effects mark <html>) so the paging click is handled.
+  await expect(page.locator("html")).toHaveClass(/has-reveal/);
   const gallery = page.getByRole("region", { name: "Gym photo gallery" });
   await gallery.getByRole("button", { name: "Next gallery page" }).click();
+  await expect(gallery.getByRole("status")).toContainText("Page 2");
   await page.route("**/community/*.jpg", (route) => route.abort());
   await gallery.getByRole("button", { name: /View photo/ }).first().click();
   const dialog = page.getByRole("dialog");
