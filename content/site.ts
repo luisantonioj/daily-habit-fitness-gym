@@ -303,7 +303,7 @@ export const stitchContent = {
     description: "High-voltage athletic precision and accessible daily routines engineered for sustainable fitness milestones.",
     verification: "Certified Athletic Conditioning & Habit Science",
     explore: [["Benefits", "#benefits"], ["Experience & Services", "#experience-services"], ["Coaching & Media", "#coaching-media"], ["Membership Tiers", "#memberships"]],
-    support: [["FAQ & Help Center", "#faq"], ["Locker & Kiosk Access", "#location-contact"], ["Contact Front Desk", "#location-contact"], ["Session Check-in", "#booking-portal"]],
+    support: [["FAQ & Help Center", "#faq"], ["Locker & Kiosk Access", "#location-contact"], ["Contact Front Desk", "#location-contact"], ["Book an Intro Session", "#register"]],
     facility: "Open Daily 7:00 AM – 11:00 PM with active coach guidance.",
     location: "Brgy. Ibabao, Cuenca, Batangas, Philippines",
     copyright: "© 2025 Daily Habit Fitness Gym. All rights reserved.",

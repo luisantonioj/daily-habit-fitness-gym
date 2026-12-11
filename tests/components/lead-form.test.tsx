@@ -60,4 +60,12 @@ describe("LeadForm", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it("links the consent checkbox to the privacy notice in a new tab", () => {
+    render(<LeadForm enabled />);
+    const link = screen.getByRole("link", { name: /privacy notice/i });
+
+    expect(link).toHaveAttribute("href", "/privacy");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
 });
