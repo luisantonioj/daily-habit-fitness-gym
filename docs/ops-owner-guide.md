@@ -1,6 +1,6 @@
 # Daily Habit owner guide
 
-Open `/ops` and sign in with the email and password provided by the developer. Use **Forgot your password?** if needed. No one can create an account from the sign-in screen.
+Open `/ops` and sign in with the email and password provided by the developer. Use **Forgot your password?** if needed; it only sends email once `RESEND_API_KEY` and `EMAIL_FROM` are set. Without email, the developer can set a new `OWNER_PROVISION_PASSWORD` (12+ characters) in `.env.local` and run `npm run ops:reset-owner-password`, which also signs out existing sessions. No one can create an account from the sign-in screen.
 
 The overview shows how many inquiries are new. Choose a section in the navigation to edit it. Change fields or upload media, then select **Save changes**. When website publishing is enabled, the confirmation means the changes are live on the website. If publishing is disabled, the dashboard says so; saved edits will appear after the developer completes setup and enables publishing. If a save fails, the edits stay in the form so you can retry.
 
