@@ -167,3 +167,14 @@ The lead form must preserve entered values after recoverable errors and prevent 
 ## Final visual/content approval gate
 
 The exact sample adaptation is intentionally visible in the current build, but it is not evidence that the sample facts are true for Daily Habit. Before launch, review the centralized content model against the coach-approved source of truth. Confirm every visible claim, metric, person/name, price or tier placeholder, testimonial and permission, service, amenity, address, hour, contact detail, certification statement, and remote image URL. Replace approved media with local coach-owned assets when available while preserving informative alt text, poster/caption support, and the same responsive composition.
+
+## Owner operations UI
+
+`/ops` and `/ops/login` use the same palette, Lexend headings, numbered eyebrows and rounded photo frames as the public page. Styles live in `app/ops/ops.css`, loaded only by the `/ops` layout.
+
+- **Overview:** a yellow follow-up card with the new-inquiry count, plus photo tiles for each editor, using the current hero poster, first coach, first community photo and first gym photo.
+- **Editors:** item cards show a thumbnail and a visible/hidden dot. A sticky save bar shows unsaved changes and holds **Save changes**.
+- **Inquiries:** status pills are colour-coded and names get initials avatars. Below 720px each row becomes a card, and the details panel opens as a bottom sheet.
+- **Navigation:** a full sidebar above 1100px, an icon rail from 721px to 1100px, and a sticky top bar with scrolling pill tabs on phones.
+- **Sign in:** a photo panel sits beside the form, and stacks above it below 900px.
+- **Motion:** short fade-and-rise when sections and tiles enter. Reduced-motion settings turn all of it off.
