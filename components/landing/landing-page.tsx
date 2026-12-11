@@ -1,8 +1,11 @@
+import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { CommunityGallery } from "@/components/landing/community-gallery";
 import { HeroSection } from "@/components/landing/hero-section";
 import { SiteHeader } from "@/components/landing/site-header";
 import { LeadForm } from "@/components/lead-form/lead-form";
+import { legalLinks } from "@/content/legal";
 import { stitchContent, type MediaAsset } from "@/content/site";
 
 function Icon({ name, className = "" }: { name: string; className?: string }) {
@@ -187,7 +190,7 @@ export function LandingPage() {
         <section className="stitch-section stitch-registration" id="register" aria-labelledby="register-title"><div className="site-shell stitch-registration-shell"><SectionHeader id="register-title" eyebrow={form.eyebrow} title={form.title} description={form.description} centered /><LeadForm enabled={leadsEnabled} /></div></section>
       </main>
 
-      <footer className="stitch-footer"><div className="site-shell"><div className="stitch-footer-grid"><div className="stitch-footer-brand"><Image className="stitch-footer-logo" src="/brand/daily-habit-logo.png" alt="Daily Habit Fitness Gym" width={1200} height={630} /><p>{footer.description}</p><div className="stitch-footer-verified"><Icon name="verified" />{footer.verification}</div></div><div className="stitch-footer-links"><span>Explore</span>{footer.explore.map(([label, href]) => <a href={href} key={label}>{label}</a>)}</div><div className="stitch-footer-links"><span>Member Support</span>{footer.support.map(([label, href]) => <a href={href} key={label}>{label}</a>)}</div><div className="stitch-footer-links"><span>Facility</span><p>{footer.facility}</p><p className="stitch-footer-location"><Icon name="location_on" />{footer.location}</p></div></div><div className="stitch-footer-bottom"><span>{footer.copyright}</span><div><a href="#privacy-policy">Privacy Policy</a><a href="#accessibility">Accessibility Statement</a><a href="#terms">Terms of Service</a></div></div></div></footer>
+      <footer className="stitch-footer"><div className="site-shell"><div className="stitch-footer-grid"><div className="stitch-footer-brand"><Image className="stitch-footer-logo" src="/brand/daily-habit-logo.png" alt="Daily Habit Fitness Gym" width={1200} height={630} /><p>{footer.description}</p><div className="stitch-footer-verified"><Icon name="verified" />{footer.verification}</div></div><div className="stitch-footer-links"><span>Explore</span>{footer.explore.map(([label, href]) => <a href={href} key={label}>{label}</a>)}</div><div className="stitch-footer-links"><span>Member Support</span>{footer.support.map(([label, href]) => <a href={href} key={label}>{label}</a>)}</div><div className="stitch-footer-links"><span>Facility</span><p>{footer.facility}</p><p className="stitch-footer-location"><Icon name="location_on" />{footer.location}</p></div></div><div className="stitch-footer-bottom"><span>{footer.copyright}</span><nav aria-label="Legal">{legalLinks.map(([label, href]) => <Link href={href} key={href}>{label}</Link>)}</nav></div></div></footer>
     </div>
   );
 }

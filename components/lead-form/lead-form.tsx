@@ -151,7 +151,7 @@ export function LeadForm({ enabled = false }: LeadFormProps) {
 
       <div className="form-consent">
         <input id="lead-consent" name="consent" type="checkbox" aria-invalid={Boolean(getError("consent"))} aria-describedby={describedBy("consent")} required />
-        <label htmlFor="lead-consent">I agree to the privacy policy and consent to Daily Habit contacting me regarding gym updates and introductory sessions. <span aria-hidden="true">*</span></label>
+        <label htmlFor="lead-consent">I agree to the <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy notice<span className="sr-only"> (opens in a new tab)</span></a> and consent to Daily Habit contacting me regarding gym updates and introductory sessions. <span aria-hidden="true">*</span></label>
       </div>
       {getError("consent") ? <span className="field-error" id="consent-error">{getError("consent")}</span> : null}
 
