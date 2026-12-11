@@ -281,6 +281,7 @@ export const stitchContent = {
     phone: "0945 829 0028",
     email: "support@dailyhabitph.com",
     facebook: "https://www.facebook.com/dailyhabitfitnessgym",
+    instagram: "",
     facebookHandle: "@dailyhabitfitnessgym",
     landmarks: ["Cafe Raya", "ADELE Studios", "Lomiko Hauz Ibabao"],
     mapLabel: "Daily Habit Fitness Gym",

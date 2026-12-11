@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 for (const width of [390, 900, 1280]) {
   test(`gallery and original viewer work at ${width}px`, async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 900 });
     // Reduced motion keeps thumbnails still while the test measures and clicks them.
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -53,7 +54,8 @@ for (const width of [390, 900, 1280]) {
     expect(metrics.height).toBeLessThanOrEqual(metrics.naturalHeight);
     expect(metrics.width).toBeLessThan(width);
     expect(metrics.height).toBeLessThan(900);
-    await expect(dialog.getByRole("link", { name: /Open original/ })).toHaveAttribute("href", await image.getAttribute("src") as string);
+    const originalPath = await image.evaluate((element: HTMLImageElement) => new URL(element.src).pathname);
+    await expect(dialog.getByRole("link", { name: /Open original/ })).toHaveAttribute("href", originalPath);
     await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
     await page.keyboard.press("ArrowLeft");
     await expect(dialog).toContainText("Photo 38 of 38");

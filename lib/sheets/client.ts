@@ -39,6 +39,8 @@ export type PendingDigestLead = {
   staffStatus: string;
 };
 
+export type AdminLead = PendingDigestLead & { email: string; staffNotes: string };
+
 function getRequiredEnv(name: string) {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
@@ -67,7 +69,7 @@ export async function appendLeadRow(row: LeadSheetRow) {
   const response = await sheets.spreadsheets.values.append({
     spreadsheetId,
     range,
-    valueInputOption: "USER_ENTERED",
+    valueInputOption: "RAW",
     insertDataOption: "INSERT_ROWS",
     requestBody: { values: [row] },
   });
@@ -86,9 +88,41 @@ async function updateSheetCells(range: string, values: string[][]) {
   await sheets.spreadsheets.values.update({
     spreadsheetId: getRequiredEnv("GOOGLE_SHEETS_SPREADSHEET_ID"),
     range,
-    valueInputOption: "USER_ENTERED",
+    valueInputOption: "RAW",
     requestBody: { values },
   });
+}
+
+export async function getAdminLeads(): Promise<AdminLead[]> {
+  const sheets = getSheetsClient();
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId: getRequiredEnv("GOOGLE_SHEETS_SPREADSHEET_ID"),
+    range: getLeadsRange(),
+    majorDimension: "ROWS",
+  });
+  const rows = response.data.values ?? [];
+  return rows.slice(1).flatMap((row, index) => {
+    const [leadId, submittedAt, name, email, phone, preferredContactMethod, fitnessGoal, message, , , , , , , , digestStatus, digestSentAt, staffStatus, staffNotes] = row;
+    if (!leadId) return [];
+    return [{
+      rowNumber: index + 2,
+      leadId: String(leadId), submittedAt: String(submittedAt ?? ""), name: String(name ?? ""), email: String(email ?? ""),
+      phone: String(phone ?? ""), preferredContactMethod: String(preferredContactMethod ?? ""), fitnessGoal: String(fitnessGoal ?? ""),
+      message: String(message ?? ""), digestStatus: String(digestStatus ?? "pending"), digestSentAt: String(digestSentAt ?? ""),
+      staffStatus: String(staffStatus ?? "new"), staffNotes: String(staffNotes ?? ""),
+    } satisfies AdminLead];
+  });
+}
+
+export async function updateAdminLead({
+  leadId, staffStatus, staffNotes, expectedStatus, expectedNotes,
+}: { leadId: string; staffStatus: string; staffNotes: string; expectedStatus: string; expectedNotes: string }) {
+  const leads = await getAdminLeads();
+  const lead = leads.find((entry) => entry.leadId === leadId);
+  if (!lead) return { ok: false as const, reason: "missing" as const };
+  if (lead.staffStatus !== expectedStatus || lead.staffNotes !== expectedNotes) return { ok: false as const, reason: "conflict" as const };
+  await updateSheetCells(`Leads!R${lead.rowNumber}:S${lead.rowNumber}`, [[staffStatus, staffNotes]]);
+  return { ok: true as const, lead: { ...lead, staffStatus, staffNotes } };
 }
 
 export async function updateLeadConfirmation(rowNumber: number, status: "sent" | "failed", sentAt = "") {

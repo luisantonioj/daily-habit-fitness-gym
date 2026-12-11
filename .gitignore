@@ -13,3 +13,4 @@ test-results/
 # Local media and lead exports should never be committed by default.
 public/media/*
 !public/media/.gitkeep
+.pnpm-store/

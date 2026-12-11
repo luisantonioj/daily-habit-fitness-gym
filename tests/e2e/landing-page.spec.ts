@@ -96,6 +96,7 @@ test("light theme keeps the video hero black and lower-page colors readable", as
   await page.addInitScript(() => window.localStorage.setItem("daily-habit-theme", "light"));
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator(".stitch-hero-video")).toHaveAttribute("src", DESKTOP_VIDEO);
 
   const themeSnapshot = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
@@ -154,7 +155,7 @@ test("light theme keeps the video hero black and lower-page colors readable", as
 
   expect(themeSnapshot.tokens).toMatchObject({
     page: "#f3f0e9",
-    surface: "#fff",
+    surface: "#ffffff",
     secondary: "#526066",
     accent: "#f3e700",
     accentText: "#5d6200",

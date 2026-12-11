@@ -8,6 +8,8 @@ import { SiteHeader } from "@/components/landing/site-header";
 import { LeadForm } from "@/components/lead-form/lead-form";
 import { legalLinks } from "@/content/legal";
 import { coachesMedia, gymExperienceMedia, stitchContent } from "@/content/site";
+import { communityPhotos as bundledCommunityPhotos } from "@/content/community-photos";
+import { getPublicContentOverrides } from "@/lib/ops/public-content";
 
 function Icon({ name, className = "" }: { name: string; className?: string }) {
   return <span className={`material-symbols-outlined ${className}`} aria-hidden="true">{name}</span>;
@@ -27,18 +29,86 @@ function SectionHeading({ id, index, label, title, centered = false }: { id: str
   );
 }
 
-export function LandingPage() {
-  const { benefits, experience, coaching, gallery, memberships, community, faq, location, form, footer } = stitchContent;
+function socialLabel(url: string, fallback: string) {
+  if (!url) return "";
+  try { return new URL(url).pathname.split("/").filter(Boolean).at(-1) || fallback; }
+  catch { return fallback; }
+}
+
+function mapEmbedFor(address: string) {
+  const query = encodeURIComponent(`Daily Habit Fitness Gym, ${address || stitchContent.location.mapSubLabel}`);
+  return `https://maps.google.com/maps?q=${query}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+}
+
+function directionsFor(address: string) {
+  const query = encodeURIComponent(`Daily Habit Fitness Gym, ${address || stitchContent.location.mapSubLabel}`);
+  return `https://www.google.com/maps/search/?api=1&query=${query}`;
+}
+
+export async function LandingPage() {
+  const content = await getPublicContentOverrides();
+  const { benefits, coaching, gallery, community, form } = stitchContent;
+  const settings = content?.settings;
+  const fallbackExperience = stitchContent.experience;
+  const fallbackMemberships = stitchContent.memberships;
+  const fallbackFaq = stitchContent.faq;
+  const location = {
+    ...stitchContent.location,
+    hours: settings?.hours ?? stitchContent.location.hours,
+    phone: settings?.phone ?? stitchContent.location.phone,
+    email: settings?.email ?? stitchContent.location.email,
+    facebook: settings ? settings.facebook : stitchContent.location.facebook,
+    facebookHandle: settings ? socialLabel(settings.facebook, stitchContent.location.facebookHandle) : stitchContent.location.facebookHandle,
+    instagram: settings ? settings.instagram : stitchContent.location.instagram,
+    landmarks: settings?.landmarks ?? stitchContent.location.landmarks,
+    mapSubLabel: settings?.address ?? stitchContent.location.mapSubLabel,
+    mapEmbedUrl: settings ? mapEmbedFor(settings.address) : stitchContent.location.mapEmbedUrl,
+    mapDirectionsUrl: settings ? settings.mapDirectionsUrl || directionsFor(settings.address) : stitchContent.location.mapDirectionsUrl,
+    contactCopy: settings?.addressCopy ?? stitchContent.location.contactCopy,
+  };
+  const experience = settings ? {
+    ...fallbackExperience,
+    title: settings.experienceTitle,
+    description: settings.experienceDescription,
+    cards: settings.experiencePhotos.filter((card) => card.visible).map((card) => ({
+      title: card.title, copy: card.description, media: card.media, label: "", corner: "", chips: [],
+    })),
+  } : fallbackExperience;
+  const coaches = content ? content.coaches.items.filter((coach) => coach.visible).map((coach) => ({
+    name: coach.name, role: coach.role, quote: coach.quote, note: coach.note, label: "", media: coach.media,
+  })) : coaching.coaches;
+  const memberships = content ? {
+    ...fallbackMemberships,
+    title: content.offerings.title,
+    description: content.offerings.description,
+    note: content.offerings.note,
+    tiers: content.offerings.items.filter((offering) => offering.visible).map((offering) => ({
+      badge: offering.badge, name: offering.name, description: offering.description,
+      price: offering.priceMinor === null ? (offering.priceLabel || "Contact us") : new Intl.NumberFormat("en-PH", { style: "currency", currency: offering.currency }).format(offering.priceMinor / 100),
+      priceNote: offering.priceNote, features: offering.features, exclusions: offering.exclusions, featured: offering.featured,
+    })),
+  } : fallbackMemberships;
+  const faq = settings ? { ...fallbackFaq, items: settings.faq } : fallbackFaq;
+  const managedPhotos = content?.community.items.filter((photo) => photo.visible).map((photo) => ({
+    id: photo.id, src: photo.media.src, alt: photo.media.alt, width: photo.media.width, height: photo.media.height, caption: photo.caption,
+  }));
+  const galleryPhotos = managedPhotos ?? bundledCommunityPhotos;
+  const coachOnDuty = coaches[0] ? { name: coaches[0].name, media: coaches[0].media } : null;
+  const footer = {
+    ...stitchContent.footer,
+    facility: settings ? `Open daily ${settings.hours} with active coach guidance.` : stitchContent.footer.facility,
+    location: settings?.address || stitchContent.footer.location,
+  };
   const leadsEnabled = process.env.LEADS_ENABLED === "true";
 
   return (
     <div className="site-frame">
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <SiteHeader />
+      <SiteHeader coachOnDuty={coachOnDuty} />
       <ScrollEffects />
 
       <main id="main-content" className="stitch-page">
-        <HeroSection />
+        <HeroSection media={content ? { desktopVideo: content.hero.desktopVideo, mobileVideo: content.hero.mobileVideo, poster: content.hero.poster } : undefined} fallbackImage={galleryPhotos[0]} />
 
         {/* 01 — Why Daily Habit */}
         <section className="stitch-section dh-snap stitch-benefits" id="benefits" aria-labelledby="benefits-title">
@@ -60,7 +130,7 @@ export function LandingPage() {
         </section>
 
         {/* 02 — Training floor */}
-        <section className="stitch-section dh-snap stitch-experience" id="experience-services" aria-labelledby="experience-title">
+        {experience.cards.length > 0 ? <section className="stitch-section dh-snap stitch-experience" id="experience-services" aria-labelledby="experience-title">
           <div className="site-shell dh-stack">
             <SectionHeading id="experience-title" index="02" label="On the floor" title={experience.title} />
             <div className="dh-panels" data-reveal>
@@ -78,14 +148,14 @@ export function LandingPage() {
               ))}
             </div>
           </div>
-        </section>
+        </section> : null}
 
         {/* 03 — Coaches */}
-        <section className="stitch-section dh-snap stitch-coaching" id="coaching-media" aria-labelledby="coaching-title">
+        {coaches.length > 0 ? <section className="stitch-section dh-snap stitch-coaching" id="coaching-media" aria-labelledby="coaching-title">
           <div className="site-shell dh-stack">
             <SectionHeading id="coaching-title" index="03" label="Coaches" title={coaching.title} />
             <div className="dh-coaches">
-              {coaching.coaches.map((coach, index) => (
+              {coaches.map((coach, index) => (
                 <article className="dh-coach" key={coach.name} tabIndex={0} data-reveal style={stagger(index)}>
                   <Image src={coach.media.src} alt={coach.media.alt} fill sizes="(max-width: 1023px) 70vw, 20vw" />
                   <div className="dh-coach-body">
@@ -96,20 +166,20 @@ export function LandingPage() {
               ))}
             </div>
           </div>
-        </section>
+        </section> : null}
 
         {/* 04 — Gallery */}
-        <section className="stitch-section dh-snap stitch-gallery" id="gallery" aria-labelledby="gallery-title">
+        {galleryPhotos.length > 0 ? <section className="stitch-section dh-snap stitch-gallery" id="gallery" aria-labelledby="gallery-title">
           <div className="site-shell dh-stack">
             <SectionHeading id="gallery-title" index="04" label="Gallery" title={gallery.title} />
             <div className="dh-gallery" data-reveal>
-              <CommunityGallery />
+              <CommunityGallery photos={managedPhotos} />
             </div>
           </div>
-        </section>
+        </section> : null}
 
         {/* 05 — Memberships */}
-        <section className="stitch-section dh-snap stitch-memberships" id="memberships" aria-labelledby="memberships-title">
+        {memberships.tiers.length > 0 ? <section className="stitch-section dh-snap stitch-memberships" id="memberships" aria-labelledby="memberships-title">
           <div className="site-shell dh-stack">
             <SectionHeading id="memberships-title" index="05" label="Membership" title={memberships.title} centered />
             <div className="stitch-membership-grid">
@@ -118,9 +188,10 @@ export function LandingPage() {
                   {tier.featured ? <span className="dh-tier-flag"><Icon name="star" />Community Favorite</span> : null}
                   <span className="stitch-tier-badge">{tier.badge}</span>
                   <h3>{tier.name}</h3>
-                  <strong className="dh-tier-price">{tier.price}</strong>
+                  <strong className="dh-tier-price">{tier.price}{tier.priceNote ? <small>{tier.priceNote}</small> : null}</strong>
                   <ul>
                     {tier.features.map((feature) => <li key={feature}><Icon name="check" />{feature}</li>)}
+                    {tier.exclusions.map((feature) => <li className="is-excluded" key={feature}><Icon name="remove" />{feature}</li>)}
                   </ul>
                   <a className={`stitch-tier-button${tier.featured ? " is-primary" : ""}`} href="#register">Select Plan <Icon name="arrow_forward" /></a>
                 </article>
@@ -128,7 +199,7 @@ export function LandingPage() {
             </div>
             <p className="dh-note" data-reveal><Icon name="info" />{memberships.note}</p>
           </div>
-        </section>
+        </section> : null}
 
         {/* 06 — Community */}
         <section className="stitch-section dh-snap stitch-community" id="community" aria-labelledby="community-title">
@@ -156,7 +227,7 @@ export function LandingPage() {
         </section>
 
         {/* 07 — FAQ */}
-        <section className="stitch-section dh-snap stitch-faq" id="faq" aria-labelledby="faq-title">
+        {faq.items.length > 0 ? <section className="stitch-section dh-snap stitch-faq" id="faq" aria-labelledby="faq-title">
           <div className="site-shell stitch-faq-grid">
             <SectionHeading id="faq-title" index="07" label={faq.eyebrow} title={faq.title} />
             <div className="stitch-faq-list" data-reveal>
@@ -168,7 +239,7 @@ export function LandingPage() {
               ))}
             </div>
           </div>
-        </section>
+        </section> : null}
 
         {/* 08 — Location */}
         <section className="stitch-section dh-snap stitch-location" id="location-contact" aria-labelledby="location-title">
@@ -181,9 +252,10 @@ export function LandingPage() {
               </div>
               <div className="dh-contact" data-reveal style={stagger(2)}>
                 <h3 className="sr-only">Direct Contact</h3>
-                <a href={`tel:${location.phone.replace(/\s+/g, "")}`}><Icon name="call" /><span>{location.phone}</span></a>
-                <a href={`mailto:${location.email}`}><Icon name="mail" /><span>{location.email}</span></a>
-                <a href={location.facebook} target="_blank" rel="noopener noreferrer"><Icon name="thumb_up" /><span>{location.facebookHandle}</span></a>
+                {location.phone ? <a href={`tel:${location.phone.replace(/\s+/g, "")}`}><Icon name="call" /><span>{location.phone}</span></a> : null}
+                {location.email ? <a href={`mailto:${location.email}`}><Icon name="mail" /><span>{location.email}</span></a> : null}
+                {location.facebook ? <a href={location.facebook} target="_blank" rel="noopener noreferrer"><Icon name="thumb_up" /><span>{location.facebookHandle}</span></a> : null}
+                {location.instagram ? <a href={location.instagram} target="_blank" rel="noopener noreferrer"><Icon name="photo_camera" /><span>{socialLabel(location.instagram, "Instagram")}</span></a> : null}
               </div>
               <div className="dh-landmarks" data-reveal style={stagger(3)}>
                 <h3><Icon name="near_me" />Near</h3>
