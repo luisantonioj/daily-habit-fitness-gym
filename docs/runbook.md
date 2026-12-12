@@ -92,7 +92,7 @@ The provisioning command enables sign-up only in its own process. Do not set `OW
 ## Vercel deployment
 
 1. Import the repository and select the approved release branch. The admin feature is developed on `feat/admin`.
-2. Configure lead, database, authentication, and media variables listed in `docs/readme.md` for the correct environment.
+2. Configure lead, database, authentication, and media variables listed in the root `README.md` for the correct environment.
 3. Deploy the application and verify the production URL.
 4. Confirm `vercel.json` registers `/api/cron/leads-digest` with the daily UTC schedule.
 5. Confirm the cron request is protected by `CRON_SECRET`.
